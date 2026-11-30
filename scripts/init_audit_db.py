@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Initialize SQLite audit DB with safe schema migration & JSON snapshot export.
+"""Initialize SQLite audit DB with deterministic transactions & schema migration.
+
+Avoids calling `conn.executescript()` inside an explicit `BEGIN IMMEDIATE`
+transaction so `COMMIT` and `ROLLBACK` always match an active transaction.
 
 Verified references:
 - TWI Solid State Welding:
@@ -31,51 +34,54 @@ DB_PATH = ROOT_DIR / "data" / "audit_evidence.sqlite"
 STATIC_JSON_PATH = ROOT_DIR / "web" / "audit_data.json"
 BACKUP_DIR = ROOT_DIR / "data" / "backups"
 
-SCHEMA_SQL = """
-PRAGMA foreign_keys = ON;
-
-CREATE TABLE IF NOT EXISTS sources (
-    source_id TEXT PRIMARY KEY,
-    title TEXT NOT NULL,
-    citation_type TEXT NOT NULL CHECK (citation_type IN ('HTTP', 'ISBN')),
-    locator TEXT NOT NULL,
-    url TEXT NOT NULL,
-    audit_note TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS method_evaluations (
-    method_id TEXT PRIMARY KEY,
-    method_name TEXT NOT NULL,
-    short_label TEXT NOT NULL,
-    thermal_regime TEXT NOT NULL,
-    oxide_rupture_mechanism TEXT NOT NULL,
-    joint_efficacy_score REAL NOT NULL,
-    process_control_score REAL NOT NULL,
-    evidence_summary TEXT NOT NULL,
-    source_id TEXT NOT NULL REFERENCES sources(source_id)
-);
-
-CREATE TABLE IF NOT EXISTS video_audit_claims (
-    claim_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    video_url TEXT NOT NULL,
-    topic_area TEXT NOT NULL,
-    audit_verdict TEXT NOT NULL,
-    required_verification TEXT NOT NULL,
-    confidence_weight REAL NOT NULL,
-    source_id TEXT NOT NULL REFERENCES sources(source_id)
-);
-
-CREATE TABLE IF NOT EXISTS experimental_trials (
-    trial_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    method_id TEXT NOT NULL REFERENCES method_evaluations(method_id),
-    material_pair TEXT NOT NULL,
-    environment_mode TEXT NOT NULL,
-    shear_twist_index REAL NOT NULL,
-    joint_strength_note TEXT NOT NULL,
-    reference_video TEXT NOT NULL,
-    recorded_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-"""
+DDL_STATEMENTS = [
+    """
+    CREATE TABLE IF NOT EXISTS sources (
+        source_id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        citation_type TEXT NOT NULL CHECK (citation_type IN ('HTTP', 'ISBN')),
+        locator TEXT NOT NULL,
+        url TEXT NOT NULL,
+        audit_note TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS method_evaluations (
+        method_id TEXT PRIMARY KEY,
+        method_name TEXT NOT NULL,
+        short_label TEXT NOT NULL,
+        thermal_regime TEXT NOT NULL,
+        oxide_rupture_mechanism TEXT NOT NULL,
+        joint_efficacy_score REAL NOT NULL,
+        process_control_score REAL NOT NULL,
+        evidence_summary TEXT NOT NULL,
+        source_id TEXT NOT NULL REFERENCES sources(source_id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS video_audit_claims (
+        claim_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        video_url TEXT NOT NULL,
+        topic_area TEXT NOT NULL,
+        audit_verdict TEXT NOT NULL,
+        required_verification TEXT NOT NULL,
+        confidence_weight REAL NOT NULL,
+        source_id TEXT NOT NULL REFERENCES sources(source_id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS experimental_trials (
+        trial_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        method_id TEXT NOT NULL REFERENCES method_evaluations(method_id),
+        material_pair TEXT NOT NULL,
+        environment_mode TEXT NOT NULL,
+        shear_twist_index REAL NOT NULL,
+        joint_strength_note TEXT NOT NULL,
+        reference_video TEXT NOT NULL,
+        recorded_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+    """,
+]
 
 SOURCES_SEED = [
     (
@@ -148,7 +154,7 @@ METHODS_SEED = [
         "Cold Pressure Welding (Vacuum / Galling / Twist)",
         "Cold Weld / Galling",
         "Near-ambient / sub-melting",
-        "Surface oxide disruption plus normal/shear sliding or twisting exposes bare metal; light tackiness/galling differs from structural bond strength.",
+        "Surface oxide disruption plus normal/shear sliding or twisting exposes bare metal; tackiness/galling differs from structural bond strength.",
         0.78,
         0.72,
         "Vacuum gallium trials showed light surface tackiness with easy pull separation; soft indium twisting/galling showed strong sticking in air.",
@@ -292,59 +298,67 @@ def query_payload_from_db(db_path: Path) -> dict:
 def init_db(db_path: Path = DB_PATH, json_path: Path = STATIC_JSON_PATH) -> Path:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     json_path.parent.mkdir(parents=True, exist_ok=True)
-    backup_path = _backup_if_existing(db_path)
+    _backup_if_existing(db_path)
 
-    with sqlite3.connect(db_path, isolation_level=None) as conn:
+    conn = sqlite3.connect(db_path, isolation_level=None)
+    tx_open = False
+    try:
+        conn.execute("PRAGMA foreign_keys = ON;")
         conn.execute("BEGIN IMMEDIATE")
-        try:
-            _migrate_existing_tables(conn)
-            conn.executescript(SCHEMA_SQL)
+        tx_open = True
+        _migrate_existing_tables(conn)
+        for ddl in DDL_STATEMENTS:
+            conn.execute(ddl)
+        conn.executemany(
+            """
+            INSERT OR REPLACE INTO sources
+                (source_id, title, citation_type, locator, url, audit_note)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            SOURCES_SEED,
+        )
+        conn.executemany(
+            """
+            INSERT OR REPLACE INTO method_evaluations
+                (method_id, method_name, short_label, thermal_regime, oxide_rupture_mechanism,
+                 joint_efficacy_score, process_control_score, evidence_summary, source_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            METHODS_SEED,
+        )
+        conn.execute("DELETE FROM video_audit_claims")
+        conn.execute("DELETE FROM sqlite_sequence WHERE name='video_audit_claims'")
+        conn.executemany(
+            """
+            INSERT INTO video_audit_claims
+                (video_url, topic_area, audit_verdict, required_verification,
+                 confidence_weight, source_id)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            CLAIMS_SEED,
+        )
+        existing_trials = conn.execute("SELECT COUNT(*) FROM experimental_trials").fetchone()[0]
+        if existing_trials == 0:
             conn.executemany(
                 """
-                INSERT OR REPLACE INTO sources
-                    (source_id, title, citation_type, locator, url, audit_note)
+                INSERT INTO experimental_trials
+                    (method_id, material_pair, environment_mode, shear_twist_index,
+                     joint_strength_note, reference_video)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                SOURCES_SEED,
+                TRIALS_SEED,
             )
-            conn.executemany(
-                """
-                INSERT OR REPLACE INTO method_evaluations
-                    (method_id, method_name, short_label, thermal_regime, oxide_rupture_mechanism,
-                     joint_efficacy_score, process_control_score, evidence_summary, source_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                METHODS_SEED,
-            )
-            conn.execute("DELETE FROM video_audit_claims")
-            conn.execute("DELETE FROM sqlite_sequence WHERE name='video_audit_claims'")
-            conn.executemany(
-                """
-                INSERT INTO video_audit_claims
-                    (video_url, topic_area, audit_verdict, required_verification,
-                     confidence_weight, source_id)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                CLAIMS_SEED,
-            )
-            existing_trials = conn.execute("SELECT COUNT(*) FROM experimental_trials").fetchone()[0]
-            if existing_trials == 0:
-                conn.executemany(
-                    """
-                    INSERT INTO experimental_trials
-                        (method_id, material_pair, environment_mode, shear_twist_index,
-                         joint_strength_note, reference_video)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                    TRIALS_SEED,
-                )
-            integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
-            if integrity != "ok":
-                raise RuntimeError(f"SQLite integrity check failed: {integrity}")
-            conn.execute("COMMIT")
-        except Exception:
+        integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
+        if integrity != "ok":
+            raise RuntimeError(f"SQLite integrity check failed: {integrity}")
+        conn.execute("COMMIT")
+        tx_open = False
+    except Exception:
+        if tx_open and conn.in_transaction:
             conn.execute("ROLLBACK")
-            raise
+        raise
+    finally:
+        conn.close()
 
     payload = query_payload_from_db(db_path)
     json_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
