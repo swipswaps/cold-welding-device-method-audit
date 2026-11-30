@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Upgraded idempotent build & verification script (v7).
+# Upgraded idempotent build & verification script (v8).
 # Gates remote git push and GitHub Pages workflow checks behind OVERALL_OK=1,
 # enforces PYTHONDONTWRITEBYTECODE=1 and .gitignore bytecode hygiene, untracks
 # existing tracked bytecode files cleanly, runs SQLite migration + integrity
@@ -196,7 +196,7 @@ if [ "$OVERALL_OK" -eq 1 ]; then
     git add "${SCOPE_PATHS[@]}"
     log_ev "GIT_ADD_DONE rc=$?"
     git status --short -- "${SCOPE_PATHS[@]}"
-    git commit -m "chore(v7): verified pages ui and idempotent deploy script" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
+    git commit -m "chore(v8): verified deployment pipeline and audit harness" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
     log_ev "GIT_PUSH_START remote=origin branch=HEAD target=${OWNER}/${REPO}"
     git push -u origin HEAD
     PUSH_RC=$?
