@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Initialize and populate SQLite audit and verified citation database.
+"""Initialize SQLite audit DB and export static JSON snapshot for GitHub Pages.
 
 Verified references:
 - Kou, S. (2003). Welding Metallurgy (2nd ed.). ISBN: 0-471-43491-4.
@@ -22,6 +22,7 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = ROOT_DIR / "data" / "audit_evidence.sqlite"
+STATIC_JSON_PATH = ROOT_DIR / "web" / "audit_data.json"
 
 SCHEMA_SQL = """
 PRAGMA foreign_keys = ON;
@@ -163,8 +164,38 @@ CLAIMS_SEED = [
 ]
 
 
-def init_db(db_path: Path = DB_PATH) -> Path:
+def query_payload_from_db(db_path: Path) -> dict:
+    with sqlite3.connect(db_path) as conn:
+        conn.row_factory = sqlite3.Row
+        sources = [dict(r) for r in conn.execute("SELECT * FROM sources ORDER BY source_id")]
+        methods = [
+            dict(r)
+            for r in conn.execute(
+                """
+                SELECT m.*, s.title AS source_title, s.citation_type, s.locator, s.url AS source_url
+                FROM method_evaluations m
+                JOIN sources s ON m.source_id = s.source_id
+                ORDER BY m.joint_efficacy_score DESC
+                """
+            )
+        ]
+        claims = [
+            dict(r)
+            for r in conn.execute(
+                """
+                SELECT c.*, s.title AS source_title, s.citation_type, s.locator, s.url AS source_url
+                FROM video_audit_claims c
+                JOIN sources s ON c.source_id = s.source_id
+                ORDER BY c.claim_id ASC
+                """
+            )
+        ]
+    return {"sources": sources, "methods": methods, "claims": claims}
+
+
+def init_db(db_path: Path = DB_PATH, json_path: Path = STATIC_JSON_PATH) -> Path:
     db_path.parent.mkdir(parents=True, exist_ok=True)
+    json_path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as conn:
         conn.executescript(SCHEMA_SQL)
         conn.executemany(
@@ -185,6 +216,7 @@ def init_db(db_path: Path = DB_PATH) -> Path:
             METHODS_SEED,
         )
         conn.execute("DELETE FROM video_audit_claims")
+        conn.execute("DELETE FROM sqlite_sequence WHERE name='video_audit_claims'")
         conn.executemany(
             """
             INSERT INTO video_audit_claims
@@ -195,6 +227,9 @@ def init_db(db_path: Path = DB_PATH) -> Path:
             CLAIMS_SEED,
         )
         conn.commit()
+
+    payload = query_payload_from_db(db_path)
+    json_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     return db_path
 
 
@@ -206,7 +241,7 @@ def main() -> None:
             "method_evaluations": conn.execute("SELECT COUNT(*) FROM method_evaluations").fetchone()[0],
             "video_audit_claims": conn.execute("SELECT COUNT(*) FROM video_audit_claims").fetchone()[0],
         }
-    print(json.dumps({"database": str(path), "counts": counts}, indent=2))
+    print(json.dumps({"database": str(path), "json_export": str(STATIC_JSON_PATH), "counts": counts}, indent=2))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,130 @@
+{
+  "sources": [
+    {
+      "source_id": "src_gh_pages_api",
+      "title": "GitHub REST API: Pages",
+      "citation_type": "HTTP",
+      "locator": "GH-REST-PAGES",
+      "url": "https://docs.github.com/rest/pages/pages",
+      "audit_note": "Official specification for configuring workflow-based GitHub Pages deployments."
+    },
+    {
+      "source_id": "src_kou_2e",
+      "title": "Welding Metallurgy (2nd ed., Sindo Kou)",
+      "citation_type": "ISBN",
+      "locator": "0-471-43491-4",
+      "url": "https://dl.ojocv.gov.et/admin_/book/Welding%20Metallurgy%20Second%20Edition%20By%20Sindo%20Kou.pdf",
+      "audit_note": "Metallurgical solid-state bonding, interfacial bonding, and joint evaluation principles."
+    },
+    {
+      "source_id": "src_kou_3e",
+      "title": "Welding Metallurgy (3rd ed., Sindo Kou)",
+      "citation_type": "ISBN",
+      "locator": "978-1-119-52481-6",
+      "url": "https://www.abebooks.com/Welding-Metallurgy-Kou-Sindo-Wiley/32238863283/bd",
+      "audit_note": "Updated reference coverage for welding metallurgy and weld integrity."
+    },
+    {
+      "source_id": "src_messler",
+      "title": "Principles of Welding (R. W. Messler Jr.)",
+      "citation_type": "ISBN",
+      "locator": "978-0-471-25376-1",
+      "url": "https://rexresearch1.com/WeldingLibrary/PrinciplesWeldingProcessesPhysicsChemistryMetallurgyMessler.pdf",
+      "audit_note": "Covers cold welding deformation mechanics and surface oxide film disruption."
+    },
+    {
+      "source_id": "src_twi_solid_state",
+      "title": "What is Solid State Welding? (TWI)",
+      "citation_type": "HTTP",
+      "locator": "TWI-SOLID-STATE",
+      "url": "https://www.twi-global.com/technical-knowledge/faqs/what-is-solid-state-welding",
+      "audit_note": "Explains solid-state joining below base-metal melting points and surface preparation requirements."
+    }
+  ],
+  "methods": [
+    {
+      "method_id": "fusion_arc_laser",
+      "method_name": "Fusion Welding (Arc / Beam)",
+      "thermal_regime": "Above liquidus / localized melting",
+      "oxide_rupture_mechanism": "Localized melting coalesces base/filler metal with thermal HAZ trade-offs.",
+      "joint_efficacy_score": 0.9,
+      "process_control_score": 0.82,
+      "evidence_summary": "High joint strength across geometries, balanced against thermal distortion and HAZ changes.",
+      "source_id": "src_kou_3e",
+      "source_title": "Welding Metallurgy (3rd ed., Sindo Kou)",
+      "citation_type": "ISBN",
+      "locator": "978-1-119-52481-6",
+      "source_url": "https://www.abebooks.com/Welding-Metallurgy-Kou-Sindo-Wiley/32238863283/bd"
+    },
+    {
+      "method_id": "solid_state_diffusion",
+      "method_name": "Solid-State Diffusion / Pressure Bonding",
+      "thermal_regime": "Sub-melting solid-state regime",
+      "oxide_rupture_mechanism": "Controlled pressure and time/temperature promote atomic interdiffusion.",
+      "joint_efficacy_score": 0.86,
+      "process_control_score": 0.84,
+      "evidence_summary": "Strong solid-state joints when oxide barriers and surface cleanliness are controlled.",
+      "source_id": "src_kou_2e",
+      "source_title": "Welding Metallurgy (2nd ed., Sindo Kou)",
+      "citation_type": "ISBN",
+      "locator": "0-471-43491-4",
+      "source_url": "https://dl.ojocv.gov.et/admin_/book/Welding%20Metallurgy%20Second%20Edition%20By%20Sindo%20Kou.pdf"
+    },
+    {
+      "method_id": "cold_pressure_spd",
+      "method_name": "Cold Pressure Welding (SPD)",
+      "thermal_regime": "Near-ambient / below recrystallization",
+      "oxide_rupture_mechanism": "Plastic deformation fractures surface oxide films to expose virgin metal.",
+      "joint_efficacy_score": 0.78,
+      "process_control_score": 0.72,
+      "evidence_summary": "Requires clean ductile surfaces and sufficient compressive strain.",
+      "source_id": "src_messler",
+      "source_title": "Principles of Welding (R. W. Messler Jr.)",
+      "citation_type": "ISBN",
+      "locator": "978-0-471-25376-1",
+      "source_url": "https://rexresearch1.com/WeldingLibrary/PrinciplesWeldingProcessesPhysicsChemistryMetallurgyMessler.pdf"
+    },
+    {
+      "method_id": "budget_box_unverified",
+      "method_name": "69 EUR Box Device (Video Audit Subject)",
+      "thermal_regime": "Uncharacterized in video telemetry",
+      "oxide_rupture_mechanism": "Requires instrumented load/displacement, surface prep log, and electrical/mechanical tests.",
+      "joint_efficacy_score": 0.35,
+      "process_control_score": 0.3,
+      "evidence_summary": "Needs quantitative lap-shear/peel strength and contact-resistance verification.",
+      "source_id": "src_twi_solid_state",
+      "source_title": "What is Solid State Welding? (TWI)",
+      "citation_type": "HTTP",
+      "locator": "TWI-SOLID-STATE",
+      "source_url": "https://www.twi-global.com/technical-knowledge/faqs/what-is-solid-state-welding"
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": 1,
+      "video_url": "https://www.youtube.com/watch?v=M2Xh4jekJ6Y",
+      "topic_area": "Device Efficacy vs. Marketing Claim",
+      "audit_verdict": "Needs Quantitative Mechanical & Electrical Controls",
+      "required_verification": "Measure lap-shear/peel strength, surface oxide removal, and contact resistance.",
+      "confidence_weight": 0.9,
+      "source_id": "src_messler",
+      "source_title": "Principles of Welding (R. W. Messler Jr.)",
+      "citation_type": "ISBN",
+      "locator": "978-0-471-25376-1",
+      "source_url": "https://rexresearch1.com/WeldingLibrary/PrinciplesWeldingProcessesPhysicsChemistryMetallurgyMessler.pdf"
+    },
+    {
+      "claim_id": 2,
+      "video_url": "https://www.youtube.com/watch?v=M2Xh4jekJ6Y",
+      "topic_area": "Method Transparency",
+      "audit_verdict": "Separate Joining Physics from Hardware Packaging",
+      "required_verification": "Document workpiece alloy, surface preparation, clamping force, and failure mode.",
+      "confidence_weight": 0.88,
+      "source_id": "src_kou_2e",
+      "source_title": "Welding Metallurgy (2nd ed., Sindo Kou)",
+      "citation_type": "ISBN",
+      "locator": "0-471-43491-4",
+      "source_url": "https://dl.ojocv.gov.et/admin_/book/Welding%20Metallurgy%20Second%20Edition%20By%20Sindo%20Kou.pdf"
+    }
+  ]
+}

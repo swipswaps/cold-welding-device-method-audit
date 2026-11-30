@@ -1,16 +1,177 @@
-* { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #0f172a; color: #e2e8f0; }
-.topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.5rem; background: #1e293b; border-bottom: 1px solid #334155; }
-h1 { margin: 0; font-size: 1.25rem; }
-.subtitle { margin: 0.25rem 0 0; font-size: 0.9rem; color: #94a3b8; }
-.subtitle a { color: #38bdf8; }
-.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 1rem; padding: 1rem 1.5rem; }
-.panel { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 1rem; }
-.panel h2 { margin: 0 0 0.75rem; font-size: 1rem; }
-.viewport { width: 100%; height: 360px; background: #0b1120; border-radius: 6px; overflow: hidden; }
-.caption, .claims { margin-top: 0.75rem; font-size: 0.88rem; color: #cbd5e1; }
-.claim-item { padding: 0.5rem 0.65rem; margin-bottom: 0.4rem; background: #0b1120; border-left: 3px solid #38bdf8; border-radius: 4px; }
-.citations-panel { margin: 0 1.5rem 1.5rem; }
-.citations { margin: 0; padding-left: 1.25rem; font-size: 0.88rem; line-height: 1.5; }
-.citations a { color: #7dd3fc; }
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+  background: #1e293b;
+  border-bottom: 1px solid #334155;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.9rem;
+  color: #94a3b8;
+}
+
+.subtitle a {
+  color: #38bdf8;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.9rem;
+}
+
+select, .btn {
+  background: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid #475569;
+  border-radius: 6px;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.88rem;
+}
+
+.btn {
+  cursor: pointer;
+}
+
+.btn:hover {
+  border-color: #38bdf8;
+}
+
+.badge {
+  background: #0b1120;
+  border: 1px solid #38bdf8;
+  color: #7dd3fc;
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+}
+
+.banner {
+  margin: 0.75rem 1.5rem 0;
+  padding: 0.65rem 0.9rem;
+  border-radius: 6px;
+  background: #312e81;
+  border: 1px solid #818cf8;
+  font-size: 0.85rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+}
+
+.panel {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.hint, .legend {
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-left: 0.45rem;
+}
+
+.swatch.eff { background: #38bdf8; }
+.swatch.ctrl { background: #a78bfa; }
+
+.viewport {
+  width: 100%;
+  min-height: 340px;
+  height: 340px;
+  background: #0b1120;
+  border-radius: 6px;
+  overflow: hidden;
+  position: relative;
+}
+
+.caption {
+  margin: 0.75rem 0 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: #e2e8f0;
+  background: #0b1120;
+  padding: 0.65rem 0.75rem;
+  border-radius: 6px;
+}
+
+.claims {
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+  color: #cbd5e1;
+}
+
+.claim-item {
+  padding: 0.55rem 0.7rem;
+  margin-bottom: 0.45rem;
+  background: #0b1120;
+  border-left: 3px solid #38bdf8;
+  border-radius: 4px;
+  line-height: 1.4;
+}
+
+.claim-item a, .citations a {
+  color: #7dd3fc;
+}
+
+.citations-panel {
+  margin: 0 1.5rem 1.5rem;
+}
+
+.citations {
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.citations li {
+  margin-bottom: 0.45rem;
+}

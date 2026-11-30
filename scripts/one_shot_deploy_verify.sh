@@ -2,10 +2,6 @@
 # Upgraded idempotent one-shot SQLite + Docker test, git remote/push,
 # gh api Pages setup/monitor, HTTP verification, and xdg-open launcher.
 # Strict rules: no sed, no set -e, no 2>/dev/null, no subprocess.run, no exit, no rm -rf.
-# Verified references:
-# - GitHub REST API Pages: https://docs.github.com/rest/pages/pages
-# - Kou, S. Welding Metallurgy (2nd ed.), ISBN: 0-471-43491-4
-# - Messler, R. W. Jr. Principles of Welding, ISBN: 978-0-471-25376-1
 
 DEFAULT_SLUG="cold-welding-device-method-audit"
 APP_NAME="${1:-${APP_NAME:-$DEFAULT_SLUG}}"
@@ -52,14 +48,9 @@ for root, _, files in os.walk("."):
             pyc_files.append(os.path.join(root, f))
 
 print(f"[{now()}] [TELEMETRY] bytecode_count={len(pyc_files)} files={pyc_files}")
-
-for args in (["git", "rev-parse", "--show-toplevel"], ["git", "remote", "-v"], ["git", "branch", "--show-current"]):
-    proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    out, err = proc.communicate()
-    print(f"[{now()}] [GIT] cmd={args} rc={proc.returncode} stdout={out.strip()} stderr={err.strip()}")
 PY
 
-log_ev "[2/6] Initializing SQLite DB and testing Docker backend"
+log_ev "[2/6] Initializing SQLite DB (and web/audit_data.json) and testing Docker backend"
 if [ -f "scripts/init_audit_db.py" ]; then
   python3 scripts/init_audit_db.py
   DB_RC=$?
@@ -97,7 +88,6 @@ if [ -f "Dockerfile" ] && [ "$MISSING_FILES" -eq 0 ]; then
       log_ev "DOCKER_SMOKE_DONE rc=$SMOKE_RC"
       if [ "$SMOKE_RC" -ne 0 ]; then
         OVERALL_OK=0
-        log_err "DOCKER_LOGS_DUMP name=$CONTAINER_NAME"
         docker logs "$CONTAINER_NAME"
       fi
       log_ev "DOCKER_STOP_START name=$CONTAINER_NAME"
@@ -152,7 +142,7 @@ if [ "${#SCOPE_PATHS[@]}" -gt 0 ]; then
   git add "${SCOPE_PATHS[@]}"
   log_ev "GIT_ADD_DONE rc=$?"
   git status --short -- "${SCOPE_PATHS[@]}"
-  git commit -m "chore: deploy ${REPO} explainer and sqlite/docker verification" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
+  git commit -m "chore: upgrade explainer UI, static DB export, and verification" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
   log_ev "GIT_PUSH_START remote=origin branch=HEAD target=${OWNER}/${REPO}"
   git push -u origin HEAD
   PUSH_RC=$?
