@@ -1,0 +1,14 @@
+# Local Docker Compose definition for the SQLite + explainer backend.
+# Verified reference:
+# - TWI Solid State Welding Guide:
+#   https://www.twi-global.com/technical-knowledge/faqs/what-is-solid-state-welding
+
+services:
+  audit-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
