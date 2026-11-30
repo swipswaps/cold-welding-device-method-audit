@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
-# Telemetry-rich, non-stalling one-shot Docker + SQLite test, git push,
+# Upgraded idempotent one-shot SQLite + Docker test, git remote/push,
 # gh api Pages setup/monitor, HTTP verification, and xdg-open launcher.
 # Strict rules: no sed, no set -e, no 2>/dev/null, no subprocess.run, no exit, no rm -rf.
+# Verified references:
+# - GitHub REST API Pages: https://docs.github.com/rest/pages/pages
+# - Kou, S. Welding Metallurgy (2nd ed.), ISBN: 0-471-43491-4
+# - Messler, R. W. Jr. Principles of Welding, ISBN: 978-0-471-25376-1
 
-APP_NAME="${1:-${APP_NAME:-$(basename "$PWD")}}"
+DEFAULT_SLUG="cold-welding-device-method-audit"
+APP_NAME="${1:-${APP_NAME:-$DEFAULT_SLUG}}"
 OWNER="${2:-${GH_OWNER:-swipswaps}}"
 REPO="${3:-${GH_REPO:-$APP_NAME}}"
-IMAGE_TAG="${IMAGE_TAG:-${APP_NAME}-backend:local}"
-CONTAINER_NAME="${CONTAINER_NAME:-${APP_NAME}-test}"
+IMAGE_TAG="${IMAGE_TAG:-${REPO}-backend:local}"
+CONTAINER_NAME="${CONTAINER_NAME:-${REPO}-test}"
 HOST_PORT="${HOST_PORT:-18080}"
 PAGES_URL="https://${OWNER}.github.io/${REPO}/"
 OVERALL_OK=1
@@ -20,7 +25,7 @@ log_ev "START one_shot_deploy_verify.sh pwd=$PWD app=$APP_NAME owner=$OWNER repo
 
 log_ev "[1/6] Checking required project files and bytecode hygiene"
 MISSING_FILES=0
-for req in web/index.html web/styles.css web/app.js scripts/init_audit_db.py scripts/serve_explainer.py Dockerfile; do
+for req in .github/workflows/pages.yml web/index.html web/styles.css web/app.js scripts/init_audit_db.py scripts/serve_explainer.py Dockerfile; do
   if [ -e "$req" ]; then
     log_ev "FILE_OK path=$req"
   else
@@ -77,13 +82,23 @@ if [ -f "Dockerfile" ] && [ "$MISSING_FILES" -eq 0 ]; then
     RUN_RC=$?
     log_ev "DOCKER_RUN_DONE rc=$RUN_RC name=$CONTAINER_NAME"
     if [ "$RUN_RC" -eq 0 ]; then
-      sleep 2
-      log_ev "DOCKER_SMOKE_CHECK url=http://127.0.0.1:${HOST_PORT}/api/audit"
-      curl -fsS -w "\n[TELEMETRY] http_code=%{http_code} total_time=%{time_total}s\n" "http://127.0.0.1:${HOST_PORT}/api/audit"
-      SMOKE_RC=$?
+      SMOKE_RC=1
+      PROBE_N=0
+      while [ "$PROBE_N" -lt 10 ]; do
+        PROBE_N=$((PROBE_N + 1))
+        sleep 1
+        curl -fsS -w "\n[TELEMETRY] http_code=%{http_code} total_time=%{time_total}s\n" "http://127.0.0.1:${HOST_PORT}/api/audit"
+        SMOKE_RC=$?
+        log_ev "DOCKER_SMOKE_PROBE attempt=$PROBE_N/10 rc=$SMOKE_RC"
+        if [ "$SMOKE_RC" -eq 0 ]; then
+          break
+        fi
+      done
       log_ev "DOCKER_SMOKE_DONE rc=$SMOKE_RC"
       if [ "$SMOKE_RC" -ne 0 ]; then
         OVERALL_OK=0
+        log_err "DOCKER_LOGS_DUMP name=$CONTAINER_NAME"
+        docker logs "$CONTAINER_NAME"
       fi
       log_ev "DOCKER_STOP_START name=$CONTAINER_NAME"
       docker stop "$CONTAINER_NAME"
@@ -99,20 +114,31 @@ else
   OVERALL_OK=0
 fi
 
-log_ev "[3/6] Ensuring git repo/remote and pushing project paths"
+log_ev "[3/6] Ensuring local git repo, GitHub repo, origin remote, and push"
 if [ ! -e ".git" ]; then
   log_ev "GIT_INIT_LOCAL dir=$PWD"
   git init -b main
   log_ev "GIT_INIT_LOCAL_DONE rc=$?"
 fi
 
+gh repo view "${OWNER}/${REPO}" --json url
+REPO_VIEW_RC=$?
+log_ev "GH_REPO_VIEW rc=$REPO_VIEW_RC slug=${OWNER}/${REPO}"
+if [ "$REPO_VIEW_RC" -ne 0 ]; then
+  log_ev "GH_REPO_CREATE slug=${OWNER}/${REPO}"
+  gh repo create "${OWNER}/${REPO}" --public
+  log_ev "GH_REPO_CREATE_DONE rc=$?"
+fi
+
+REMOTE_URL="https://github.com/${OWNER}/${REPO}.git"
 git remote get-url origin
 REMOTE_RC=$?
-log_ev "GIT_REMOTE_CHECK rc=$REMOTE_RC"
-if [ "$REMOTE_RC" -ne 0 ]; then
-  log_ev "GH_REPO_VIEW_OR_CREATE slug=${OWNER}/${REPO}"
-  gh repo view "${OWNER}/${REPO}" --json url || gh repo create "${OWNER}/${REPO}" --public --source=. --remote=origin
-  log_ev "GH_REPO_ENSURE_DONE rc=$?"
+if [ "$REMOTE_RC" -eq 0 ]; then
+  git remote set-url origin "$REMOTE_URL"
+  log_ev "GIT_REMOTE_SET_URL rc=$? url=$REMOTE_URL"
+else
+  git remote add origin "$REMOTE_URL"
+  log_ev "GIT_REMOTE_ADD rc=$? url=$REMOTE_URL"
 fi
 
 SCOPE_PATHS=()
@@ -126,8 +152,8 @@ if [ "${#SCOPE_PATHS[@]}" -gt 0 ]; then
   git add "${SCOPE_PATHS[@]}"
   log_ev "GIT_ADD_DONE rc=$?"
   git status --short -- "${SCOPE_PATHS[@]}"
-  git commit -m "chore: add audit scripts, docker backend, and pages workflow" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
-  log_ev "GIT_PUSH_START remote=origin branch=HEAD"
+  git commit -m "chore: deploy ${REPO} explainer and sqlite/docker verification" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
+  log_ev "GIT_PUSH_START remote=origin branch=HEAD target=${OWNER}/${REPO}"
   git push -u origin HEAD
   PUSH_RC=$?
   log_ev "GIT_PUSH_DONE rc=$PUSH_RC"
