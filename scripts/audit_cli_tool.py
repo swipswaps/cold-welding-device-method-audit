@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""CLI tool to inspect SQLite audit records, log experimental trials, and sync JSON/VTK.
+"""CLI tool to inspect SQLite audit records, log vacuum/galling/twist trials,
+verify schema integrity, and sync JSON/VTK artifacts.
 
 Verified references:
 - Messler, R. W. Jr. (2004). Principles of Welding. ISBN: 978-0-471-25376-1.
@@ -19,10 +20,21 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
-from pathlib import Path
 
 from export_paraview_vtk import export_vtk
 from init_audit_db import DB_PATH, STATIC_JSON_PATH, init_db, query_payload_from_db
+
+
+def verify_db() -> dict:
+    init_db()
+    with sqlite3.connect(DB_PATH) as conn:
+        integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
+        cols = [row[1] for row in conn.execute("PRAGMA table_info(method_evaluations)")]
+    required = {"method_id", "method_name", "short_label", "joint_efficacy_score", "process_control_score"}
+    missing = sorted(required - set(cols))
+    if integrity != "ok" or missing:
+        raise RuntimeError(f"DB verification failed: integrity={integrity} missing={missing}")
+    return {"database": str(DB_PATH), "integrity": integrity, "missing_columns": missing}
 
 
 def log_trial(
@@ -49,17 +61,23 @@ def log_trial(
         conn.commit()
     payload = query_payload_from_db(DB_PATH)
     STATIC_JSON_PATH.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    export_vtk()
-    return {"status": "recorded", "trials_count": len(payload["trials"]), "json_export": str(STATIC_JSON_PATH)}
+    vtk_path = export_vtk()
+    return {
+        "status": "recorded",
+        "trials_count": len(payload["trials"]),
+        "json_export": str(STATIC_JSON_PATH),
+        "vtk_file": str(vtk_path),
+    }
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Cold-welding audit CLI & trial logger")
+    parser = argparse.ArgumentParser(description="Cold-welding audit CLI, verifier & trial logger")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("summary", help="Print JSON summary of DB records and exports")
+    sub.add_parser("verify-db", help="Run integrity and schema verification")
 
-    trial_p = sub.add_parser("log-trial", help="Record an experimental cold-weld/galling trial")
+    trial_p = sub.add_parser("log-trial", help="Record an experimental cold-weld/galling/twist trial")
     trial_p.add_argument("--method-id", default="cold_pressure_spd")
     trial_p.add_argument("--material-pair", required=True)
     trial_p.add_argument("--environment-mode", required=True)
@@ -68,8 +86,10 @@ def main() -> None:
     trial_p.add_argument("--reference-video", default="https://www.youtube.com/watch?v=pavp6dps6q0")
 
     args = parser.parse_args()
-    if args.cmd == "summary":
-        init_db()
+    if args.cmd == "verify-db":
+        print(json.dumps(verify_db(), indent=2))
+    elif args.cmd == "summary":
+        verify_db()
         vtk_path = export_vtk()
         payload = query_payload_from_db(DB_PATH)
         print(

@@ -1,12 +1,15 @@
 /*
- * Interactive Three.js + D3.js + Microscopy/Galling Explainer.
+ * Interactive Three.js + D3.js + Schematic/Galling Explainer.
+ * Uses safe DOM node/textContent construction per OWASP DOM XSS guidance
+ * and explicit Three.js disposal / setAnimationLoop lifecycle management.
  *
  * Verified references:
- * - Three.js Visual & Interactive Encyclopedia: https://neuralpixelgames.github.io/threejs-visual-guide/
- * - D3.js Interactive Data Visualization Guide: https://dev.to/webjoe/creating-interactive-data-visualizations-with-d3js-2i08
- * - Kou, S. (2003). Welding Metallurgy (2nd ed.). ISBN: 0-471-43491-4.
- * - Messler, R. W. Jr. (2004). Principles of Welding. ISBN: 978-0-471-25376-1.
- * - TWI Solid State Welding: https://www.twi-global.com/technical-knowledge/faqs/what-is-solid-state-welding
+ * - OWASP DOM-based XSS Prevention:
+ *   https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html
+ * - Three.js Resource Disposal:
+ *   https://threejs.org/manual/pages/how-to-dispose-of-objects.html
+ * - TWI Solid State Welding:
+ *   https://www.twi-global.com/technical-knowledge/faqs/what-is-solid-state-welding
  */
 
 const FALLBACK_DATA = {
@@ -39,10 +42,10 @@ const FALLBACK_DATA = {
     },
     {
       method_id: "cold_pressure_spd",
-      method_name: "Cold Pressure Welding (SPD / Vacuum / Galling)",
+      method_name: "Cold Pressure Welding (Vacuum / Galling / Twist)",
       short_label: "Cold Weld / Galling",
       thermal_regime: "Near-ambient / sub-melting",
-      oxide_rupture_mechanism: "Oxide disruption plus normal/shear sliding or twisting exposes bare metal; surface tackiness differs from structural bond strength.",
+      oxide_rupture_mechanism: "Surface oxide disruption plus normal/shear sliding or twisting exposes bare metal; tackiness/galling differs from structural bond strength.",
       joint_efficacy_score: 0.78,
       process_control_score: 0.72,
       citation_type: "ISBN",
@@ -76,8 +79,8 @@ const FALLBACK_DATA = {
     },
     {
       topic_area: "Vacuum & Galling Physics (pavp6dps6q0)",
-      audit_verdict: "Distinguish Surface Tackiness/Galling from High-Strength Bond",
-      required_verification: "Compare ambient oxide films, vacuum pressure/bagging, and soft-metal twist/friction galling with pull-test strength.",
+      audit_verdict: "Distinguish Surface Tackiness/Galling from Structural Joint Strength",
+      required_verification: "Compare ambient oxide films, vacuum chamber/bagging, and soft-metal twist/friction galling against pull-test strength.",
       source_title: "What is Solid State Welding? (TWI)",
       citation_type: "HTTP",
       locator: "TWI-SOLID-STATE",
@@ -87,16 +90,16 @@ const FALLBACK_DATA = {
   trials: [
     {
       material_pair: "Gallium / Gallium (Vacuum Chamber & Vacuum Bag)",
-      environment_mode: "Vacuum + mechanical press/twist",
+      environment_mode: "Vacuum + mechanical press/wiggle/twist",
       shear_twist_index: 0.65,
-      joint_strength_note: "Surface adhesion/tackiness observed under vacuum, but separated easily on pull test.",
+      joint_strength_note: "Surface adhesion/tackiness observed under vacuum bag + twist, but separated easily on pull test.",
       reference_video: "https://www.youtube.com/watch?v=pavp6dps6q0"
     },
     {
-      material_pair: "Indium / Indium (Ambient Air + Twist)",
+      material_pair: "Indium / Indium (Ambient Air + Flat Twist)",
       environment_mode: "Ambient air + frictional twist",
       shear_twist_index: 0.85,
-      joint_strength_note: "Soft metal flat contact + twist produced strong sticking/galling even in air.",
+      joint_strength_note: "Soft metal flat contact + twist produced strong sticking/galling even in ambient air.",
       reference_video: "https://www.youtube.com/watch?v=pavp6dps6q0"
     }
   ],
@@ -107,13 +110,6 @@ const FALLBACK_DATA = {
       locator: "0-471-43491-4",
       url: "https://dl.ojocv.gov.et/admin_/book/Welding%20Metallurgy%20Second%20Edition%20By%20Sindo%20Kou.pdf",
       audit_note: "Quote: \"Cold welding is a solid-state welding process in which coalescence is produced by the use of mechanical force alone at room temperature.\""
-    },
-    {
-      title: "Welding Metallurgy (3rd ed., Sindo Kou)",
-      citation_type: "ISBN",
-      locator: "978-1-119-52481-6",
-      url: "https://www.abebooks.com/Welding-Metallurgy-Kou-Sindo-Wiley/32238863283/bd",
-      audit_note: "Updated welding metallurgy reference covering microstructure, weldability, and joint integrity."
     },
     {
       title: "Principles of Welding (R. W. Messler Jr.)",
@@ -139,35 +135,63 @@ const FALLBACK_DATA = {
   ]
 };
 
-const MICROSCOPY_MODES = [
+const SCHEMATIC_MODES = [
   {
     id: "macro",
-    label: "Optical Macro (Joint & Die)",
-    scaleBar: "Scale: 2.0 mm",
-    modality: "Stereo Optical / Macro Imaging",
-    whatToInspect: "Overlap alignment, die indentation, vacuum/twist adhesion vs. pull separation, and gross deformation.",
-    diagnosticLimitation: "Cannot resolve sub-micron oxide remnants or nascent atomic bond bridges across the seam."
+    label: "Schematic: Macro Joint & Twist",
+    scaleBar: "Schematic (Non-Measured)",
+    modality: "Synthetic Schematic Illustration (Not Measured Microscopy)",
+    whatToInspect: "Conceptual coupon overlap, vacuum bag vs. ambient air context, and twist/shear offset.",
+    diagnosticLimitation: "Illustrative diagram only; does not represent measured specimen photography or calibrated load data."
   },
   {
     id: "cross_section",
-    label: "Cross-Section (Oxide & Bond Line)",
-    scaleBar: "Scale: 25 um",
-    modality: "Metallographic Cross-Section (Optical / OM)",
-    whatToInspect: "Continuity of bond line, fragmented oxide stringers, galling shear bands, and unbonded micro-gaps.",
-    diagnosticLimitation: "Requires sectioning, mounting, grinding/polishing, and etching; represents a 2D plane."
+    label: "Schematic: Bond Line vs. Oxide",
+    scaleBar: "Schematic (Non-Measured)",
+    modality: "Synthetic Schematic Illustration (Not Measured Metallography)",
+    whatToInspect: "Conceptual model of interfacial oxide film disruption vs. nascent metallic bridge count.",
+    diagnosticLimitation: "Illustrative schematic only; true cross-section requires metallographic preparation and optical/SEM inspection."
   },
   {
-    id: "sem_fractography",
-    label: "SEM Fractography (Failure Surface)",
-    scaleBar: "Scale: 10 um",
-    modality: "Scanning Electron Microscopy (SEM)",
-    whatToInspect: "Ductile micro-void dimples (true metallic tear) vs. smooth oxide/interfacial delamination or galled smears.",
-    diagnosticLimitation: "Inspects post-fracture surfaces; best paired with four-point contact resistance and pull-force logs."
+    id: "galling_tack",
+    label: "Schematic: Galling / Tackiness Index",
+    scaleBar: "Schematic (Non-Measured)",
+    modality: "Synthetic Schematic Illustration (Not Measured Fractography)",
+    whatToInspect: "Conceptual shear/twist galling behavior vs. pull-test bond strength (cf. gallium vs. indium in pavp6dps6q0).",
+    diagnosticLimitation: "Model-driven index only; surface tackiness or galling does not guarantee high tensile/peel strength."
   }
 ];
 
-function labelOf(m) {
-  return m.short_label || m.method_name;
+function clamp01(v, fallback = 0.5) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(1, n));
+}
+
+function labelOf(m, idx = 0) {
+  const raw = (m && (m.short_label || m.method_name)) || `Method ${idx + 1}`;
+  return `${raw} [${idx + 1}]`;
+}
+
+function safeHref(url) {
+  try {
+    const parsed = new URL(String(url || ""), window.location.origin);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.href;
+    }
+  } catch (_) {
+    // Fallback
+  }
+  return "https://www.twi-global.com/technical-knowledge/faqs/what-is-solid-state-welding";
+}
+
+function appendLink(parent, text, url) {
+  const a = document.createElement("a");
+  a.textContent = text;
+  a.href = safeHref(url);
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  parent.appendChild(a);
 }
 
 async function loadAuditDataset() {
@@ -193,118 +217,189 @@ async function loadAuditDataset() {
 function renderLists(data) {
   const claimEl = document.getElementById("claimList");
   if (claimEl) {
-    claimEl.innerHTML = (data.claims || [])
-      .map(
-        (c) => `
-        <div class="claim-item">
-          <strong>${c.topic_area}:</strong> ${c.audit_verdict}<br />
-          <span>Verification: ${c.required_verification}</span><br />
-          <span>Ref [${c.citation_type}: ${c.locator}] — <a href="${c.source_url}" target="_blank" rel="noopener">${c.source_title}</a></span>
-        </div>`
-      )
-      .join("");
+    claimEl.textContent = "";
+    (data.claims || []).forEach((c) => {
+      const item = document.createElement("div");
+      item.className = "claim-item";
+
+      const head = document.createElement("strong");
+      head.textContent = `${c.topic_area || "Claim"}: `;
+      item.appendChild(head);
+
+      const verdict = document.createElement("span");
+      verdict.textContent = c.audit_verdict || "";
+      item.appendChild(verdict);
+
+      item.appendChild(document.createElement("br"));
+      const verLine = document.createElement("span");
+      verLine.textContent = `Verification: ${c.required_verification || ""}`;
+      item.appendChild(verLine);
+
+      item.appendChild(document.createElement("br"));
+      const refLine = document.createElement("span");
+      refLine.textContent = `Ref [${c.citation_type || "REF"}: ${c.locator || ""}] — `;
+      appendLink(refLine, c.source_title || c.source_url || "Source", c.source_url);
+      item.appendChild(refLine);
+
+      claimEl.appendChild(item);
+    });
   }
 
   const trialEl = document.getElementById("trialList");
   if (trialEl) {
-    trialEl.innerHTML = (data.trials || [])
-      .map(
-        (tr) => `
-        <div class="claim-item">
-          <strong>Trial (${tr.material_pair}):</strong> ${tr.environment_mode} —
-          <span>Shear/Twist Index: ${Number(tr.shear_twist_index || 0).toFixed(2)}</span> —
-          <span>${tr.joint_strength_note}</span>
-          (<a href="${tr.reference_video}" target="_blank" rel="noopener">video ref</a>)
-        </div>`
-      )
-      .join("");
+    trialEl.textContent = "";
+    (data.trials || []).forEach((tr) => {
+      const item = document.createElement("div");
+      item.className = "claim-item";
+
+      const head = document.createElement("strong");
+      head.textContent = `Trial (${tr.material_pair || "Pair"}): `;
+      item.appendChild(head);
+
+      const desc = document.createElement("span");
+      desc.textContent = `${tr.environment_mode || ""} — Shear/Twist Index: ${clamp01(tr.shear_twist_index, 0).toFixed(2)} — ${tr.joint_strength_note || ""} `;
+      item.appendChild(desc);
+
+      if (tr.reference_video) {
+        appendLink(item, "video ref", tr.reference_video);
+      }
+      trialEl.appendChild(item);
+    });
   }
 
   const citeEl = document.getElementById("citationList");
   if (citeEl) {
-    citeEl.innerHTML = (data.sources || [])
-      .map(
-        (s) => `
-        <li>
-          <strong>${s.title}</strong> [${s.citation_type}: <code>${s.locator}</code>] —
-          <a href="${s.url}" target="_blank" rel="noopener">${s.url}</a><br />
-          <span>${s.audit_note}</span>
-        </li>`
-      )
-      .join("");
+    citeEl.textContent = "";
+    (data.sources || []).forEach((s) => {
+      const li = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = `${s.title || "Source"} `;
+      li.appendChild(title);
+
+      const meta = document.createElement("span");
+      meta.textContent = `[${s.citation_type || "REF"}: ${s.locator || ""}] — `;
+      li.appendChild(meta);
+
+      appendLink(li, s.url || "", s.url);
+      li.appendChild(document.createElement("br"));
+
+      const note = document.createElement("span");
+      note.textContent = s.audit_note || "";
+      li.appendChild(note);
+
+      citeEl.appendChild(li);
+    });
   }
 }
 
-function renderMicroscopy(modeId, strainPct, twistPct, method) {
-  const mode = MICROSCOPY_MODES.find((m) => m.id === modeId) || MICROSCOPY_MODES[0];
+function renderMicroscopy(modeId, strainPct, twistPct, envMode, method) {
+  const mode = SCHEMATIC_MODES.find((m) => m.id === modeId) || SCHEMATIC_MODES[0];
   const wrap = document.getElementById("microscopyCanvasWrap");
   const meta = document.getElementById("microscopyMeta");
   if (!wrap || !meta) return;
 
-  const t = Math.max(0, Math.min(1, strainPct / 100));
-  const wTwist = Math.max(0, Math.min(1, twistPct / 100));
-  const eff = method ? Number(method.joint_efficacy_score || 0.5) : 0.5;
-  const bondIndex = Math.min(1, (t * 0.65 + wTwist * 0.35) * (0.45 + eff * 0.65));
+  const t = clamp01(strainPct / 100, 0.55);
+  const wTwist = clamp01(twistPct / 100, 0.4);
+  const eff = clamp01(method && method.joint_efficacy_score, 0.5);
+  const envBonus = envMode === "vacuum_bag_twist" ? 0.14 : envMode === "ambient_twist_gall" ? 0.08 : 0.0;
+  const bondIndex = clamp01((t * 0.6 + wTwist * 0.4) * (0.45 + eff * 0.55) + envBonus, 0.5);
 
-  let innerSvg = "";
-  if (mode.id === "macro") {
-    const shiftX = 85 + t * 25 + wTwist * 18;
-    innerSvg = `
-      <rect x="40" y="52" width="205" height="32" rx="4" fill="#38bdf8" opacity="0.85" />
-      <rect x="${shiftX}" y="84" width="205" height="32" rx="4" fill="#94a3b8" opacity="0.85" />
-      <text x="142" y="72" fill="#082f49" font-size="11" font-weight="bold">UPPER COUPON</text>
-      <text x="${shiftX + 14}" y="104" fill="#0f172a" font-size="11" font-weight="bold">LOWER COUPON (twist=${twistPct}%)</text>
-    `;
-  } else if (mode.id === "cross_section") {
-    const bridges = Math.max(1, Math.round(bondIndex * 8));
-    let bridgeRects = "";
-    for (let i = 0; i < bridges; i += 1) {
-      const bx = 55 + i * 48 + wTwist * 8;
-      bridgeRects += `<rect x="${bx}" y="86" width="22" height="14" rx="2" fill="#22d3ee" />`;
-    }
-    innerSvg = `
-      <rect x="35" y="28" width="410" height="58" fill="#1e293b" stroke="#475569" />
-      <rect x="35" y="98" width="410" height="58" fill="#0f172a" stroke="#475569" />
-      <rect x="35" y="88" width="410" height="10" fill="#f97316" opacity="${(0.92 - bondIndex * 0.68).toFixed(2)}" />
-      ${bridgeRects}
-      <text x="46" y="50" fill="#93c5fd" font-size="11">Substrate A (Cold-Worked / Galled Zone)</text>
-      <text x="46" y="138" fill="#cbd5e1" font-size="11">Substrate B + Interface Oxide / Bridges</text>
-    `;
-  } else {
-    const features = Math.max(2, Math.round(bondIndex * 18));
-    let marks = "";
-    for (let i = 0; i < features; i += 1) {
-      const cx = 55 + ((i * 37 + wTwist * 20) % 380);
-      const cy = 42 + ((i * 29) % 102);
-      marks += `<circle cx="${cx}" cy="${cy}" r="6" fill="none" stroke="#38bdf8" stroke-width="1.3" opacity="0.85" />`;
-    }
-    innerSvg = `
-      <rect x="35" y="24" width="410" height="140" fill="#090d16" stroke="#334155" />
-      ${marks}
-      <text x="46" y="156" fill="#94a3b8" font-size="10">Fractography / galling view (place specimen images in web/assets/microscopy/)</text>
-    `;
+  const svgNs = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNs, "svg");
+  svg.setAttribute("viewBox", "0 0 480 185");
+  svg.setAttribute("width", "100%");
+  svg.setAttribute("height", "190");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", mode.label);
+
+  const bg = document.createElementNS(svgNs, "rect");
+  bg.setAttribute("x", "0");
+  bg.setAttribute("y", "0");
+  bg.setAttribute("width", "480");
+  bg.setAttribute("height", "185");
+  bg.setAttribute("fill", "#060a13");
+  svg.appendChild(bg);
+
+  function addRect(x, y, w, h, fill, opacity = "1") {
+    const r = document.createElementNS(svgNs, "rect");
+    r.setAttribute("x", String(x));
+    r.setAttribute("y", String(y));
+    r.setAttribute("width", String(w));
+    r.setAttribute("height", String(h));
+    r.setAttribute("fill", fill);
+    r.setAttribute("opacity", String(opacity));
+    svg.appendChild(r);
+    return r;
   }
 
-  wrap.innerHTML = `
-    <svg viewBox="0 0 480 185" width="100%" height="190" role="img" aria-label="${mode.label}">
-      <rect x="0" y="0" width="480" height="185" fill="#060a13" />
-      ${innerSvg}
-      <rect x="348" y="158" width="118" height="18" rx="3" fill="#0f172a" stroke="#475569" />
-      <text x="355" y="171" fill="#e2e8f0" font-size="10">${mode.scaleBar}</text>
-    </svg>
-  `;
+  function addText(x, y, txt, fill = "#e2e8f0", size = "10", weight = "400") {
+    const el = document.createElementNS(svgNs, "text");
+    el.setAttribute("x", String(x));
+    el.setAttribute("y", String(y));
+    el.setAttribute("fill", fill);
+    el.setAttribute("font-size", size);
+    el.setAttribute("font-weight", weight);
+    el.textContent = txt;
+    svg.appendChild(el);
+    return el;
+  }
 
-  meta.innerHTML = `
-    <div><strong>Active Mode:</strong> ${mode.label}</div>
-    <div><strong>Modality:</strong> ${mode.modality}</div>
-    <div><strong>State:</strong> ${method ? method.method_name : "N/A"} @ ${strainPct}% strain, ${twistPct}% twist/shear (bond index: ${bondIndex.toFixed(2)})</div>
-    <div style="margin-top:0.35rem;"><strong>Inspect For:</strong> ${mode.whatToInspect}</div>
-    <div style="margin-top:0.35rem;"><strong>Instrument Caveat:</strong> ${mode.diagnosticLimitation}</div>
-  `;
+  if (mode.id === "macro") {
+    const shiftX = 80 + t * 24 + wTwist * 18;
+    addRect(40, 50, 205, 32, "#38bdf8", "0.85");
+    addRect(shiftX, 82, 205, 32, "#94a3b8", "0.85");
+    addText(142, 70, "UPPER COUPON (SCHEMATIC)", "#082f49", "10", "700");
+    addText(shiftX + 12, 102, `LOWER (${envMode}, twist=${twistPct}%)`, "#0f172a", "10", "700");
+  } else if (mode.id === "cross_section") {
+    addRect(35, 28, 410, 58, "#1e293b", "1");
+    addRect(35, 98, 410, 58, "#0f172a", "1");
+    addRect(35, 88, 410, 10, "#f97316", (0.92 - bondIndex * 0.68).toFixed(2));
+    const bridges = Math.max(1, Math.round(bondIndex * 8));
+    for (let i = 0; i < bridges; i += 1) {
+      addRect(55 + i * 48 + wTwist * 8, 86, 22, 14, "#22d3ee", "1");
+    }
+    addText(46, 50, "Schematic Substrate A (Plastic / Shear Zone)", "#93c5fd", "10");
+    addText(46, 138, "Schematic Substrate B + Oxide / Bridges", "#cbd5e1", "10");
+  } else {
+    addRect(35, 24, 410, 140, "#090d16", "1");
+    const count = Math.max(2, Math.round(bondIndex * 16));
+    for (let i = 0; i < count; i += 1) {
+      const cx = 55 + ((i * 37 + wTwist * 20) % 380);
+      const cy = 42 + ((i * 29) % 98);
+      addRect(cx, cy, 12, 12, "#22d3ee", "0.75");
+    }
+    addText(46, 156, "Schematic galling/tackiness index — not measured SEM/fractography", "#94a3b8", "10");
+  }
+
+  addRect(334, 158, 132, 18, "#0f172a", "1");
+  addText(341, 171, mode.scaleBar, "#e2e8f0", "10");
+
+  wrap.textContent = "";
+  wrap.appendChild(svg);
+
+  meta.textContent = "";
+  const lines = [
+    ["Active Mode: ", mode.label],
+    ["Modality: ", mode.modality],
+    ["State: ", `${method ? method.method_name : "N/A"} | env=${envMode} @ ${strainPct}% strain, ${twistPct}% twist/shear (schematic index: ${bondIndex.toFixed(2)})`],
+    ["Inspect For: ", mode.whatToInspect],
+    ["Caveat: ", mode.diagnosticLimitation]
+  ];
+  lines.forEach(([k, v], idx) => {
+    const div = document.createElement("div");
+    if (idx > 0) div.style.marginTop = "0.35rem";
+    const strong = document.createElement("strong");
+    strong.textContent = k;
+    const span = document.createElement("span");
+    span.textContent = v;
+    div.appendChild(strong);
+    div.appendChild(span);
+    meta.appendChild(div);
+  });
 }
 
 async function mountThreeView(container, resetBtn) {
-  if (!container) return { update: () => {} };
+  if (!container) return { update: () => {}, dispose: () => {} };
   try {
     const THREE = await import("three");
     const { OrbitControls } = await import("three/addons/controls/OrbitControls.js");
@@ -320,7 +415,7 @@ async function mountThreeView(container, resetBtn) {
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(w, h);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    container.innerHTML = "";
+    container.textContent = "";
     container.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -335,40 +430,44 @@ async function mountThreeView(container, resetBtn) {
     grid.position.y = -1.2;
     scene.add(grid);
 
+    const topGeo = new THREE.BoxGeometry(2.6, 0.52, 1.5);
+    const botGeo = new THREE.BoxGeometry(2.6, 0.52, 1.5);
+    const oxGeo = new THREE.BoxGeometry(2.64, 0.08, 1.54);
+    const brGeo = new THREE.BoxGeometry(0.24, 0.14, 0.75);
+
     const topMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.65, roughness: 0.3 });
     const botMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65, roughness: 0.35 });
     const oxMat = new THREE.MeshStandardMaterial({ color: 0xf97316, transparent: true, opacity: 0.88, roughness: 0.7 });
     const bridgeMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x0e7490, roughness: 0.25, metalness: 0.8 });
 
-    const topMesh = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.52, 1.5), topMat);
-    const botMesh = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.52, 1.5), botMat);
-    const oxMesh = new THREE.Mesh(new THREE.BoxGeometry(2.64, 0.08, 1.54), oxMat);
+    const topMesh = new THREE.Mesh(topGeo, topMat);
+    const botMesh = new THREE.Mesh(botGeo, botMat);
+    const oxMesh = new THREE.Mesh(oxGeo, oxMat);
     const bridges = [];
     for (let i = -2; i <= 2; i += 1) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.75), bridgeMat);
+      const b = new THREE.Mesh(brGeo, bridgeMat);
       b.position.set(i * 0.46, 0, 0);
       bridges.push(b);
       scene.add(b);
     }
     scene.add(topMesh, botMesh, oxMesh);
 
-    if (resetBtn) {
-      resetBtn.addEventListener("click", () => {
-        camera.position.set(3.8, 2.4, 4.4);
-        controls.target.set(0, 0, 0);
-        controls.update();
-      });
-    }
+    const onReset = () => {
+      camera.position.set(3.8, 2.4, 4.4);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    };
+    if (resetBtn) resetBtn.addEventListener("click", onReset);
 
     function update(strainPct, twistPct, method) {
-      const t = Math.max(0, Math.min(1, strainPct / 100));
-      const tw = Math.max(0, Math.min(1, twistPct / 100));
+      const t = clamp01(strainPct / 100, 0.55);
+      const tw = clamp01(twistPct / 100, 0.4);
       const gap = 0.42 * (1 - t * 0.78);
       topMesh.position.y = gap + 0.26;
       topMesh.rotation.y = tw * 0.35;
       botMesh.position.y = -(gap + 0.26);
       oxMesh.scale.set(1 + t * 0.14, Math.max(0.12, 1 - t * 0.82), 1 + t * 0.14);
-      const eff = method ? Number(method.joint_efficacy_score || 0.5) : 0.5;
+      const eff = clamp01(method && method.joint_efficacy_score, 0.5);
       topMat.color.setHSL(0.56 - eff * 0.12, 0.78, 0.54);
       const bridgeScaleY = Math.max(0.05, (t * 0.7 + tw * 0.3) * eff * 1.35);
       bridges.forEach((b) => {
@@ -376,24 +475,41 @@ async function mountThreeView(container, resetBtn) {
       });
     }
 
-    window.addEventListener("resize", () => {
+    const onResize = () => {
       const nw = Math.max(300, container.clientWidth || 520);
       const nh = Math.max(280, container.clientHeight || 320);
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
-    });
+    };
+    window.addEventListener("resize", onResize);
 
-    (function loop() {
-      requestAnimationFrame(loop);
+    renderer.setAnimationLoop(() => {
       controls.update();
       renderer.render(scene, camera);
-    })();
+    });
 
-    return { update };
+    const dispose = () => {
+      renderer.setAnimationLoop(null);
+      window.removeEventListener("resize", onResize);
+      if (resetBtn) resetBtn.removeEventListener("click", onReset);
+      controls.dispose();
+      topGeo.dispose();
+      botGeo.dispose();
+      oxGeo.dispose();
+      brGeo.dispose();
+      topMat.dispose();
+      botMat.dispose();
+      oxMat.dispose();
+      bridgeMat.dispose();
+      renderer.dispose();
+    };
+    window.addEventListener("pagehide", dispose, { once: true });
+
+    return { update, dispose };
   } catch (err) {
-    container.innerHTML = `<div style="padding:1rem;color:#fca5a5;">3D fallback view: ${String(err)}</div>`;
-    return { update: () => {} };
+    container.textContent = `3D fallback view: ${String(err)}`;
+    return { update: () => {}, dispose: () => {} };
   }
 }
 
@@ -401,21 +517,28 @@ async function mountD3Chart(container, methods, onPick) {
   if (!container) return { setActive: () => {} };
   try {
     const d3 = await import("d3");
-    container.innerHTML = "";
+    container.textContent = "";
     const w = Math.max(340, container.clientWidth || 520);
     const h = Math.max(280, container.clientHeight || 320);
-    const m = { top: 16, right: 44, bottom: 34, left: 132 };
+    const m = { top: 16, right: 44, bottom: 34, left: 142 };
     const iw = Math.max(120, w - m.left - m.right);
     const ih = Math.max(120, h - m.top - m.bottom);
+
+    const labeled = methods.map((d, idx) => ({
+      ...d,
+      _uniqueLabel: labelOf(d, idx),
+      _eff: clamp01(d.joint_efficacy_score, 0),
+      _ctrl: clamp01(d.process_control_score, 0)
+    }));
 
     const svg = d3.select(container).append("svg").attr("width", w).attr("height", h);
     const g = svg.append("g").attr("transform", `translate(${m.left},${m.top})`);
 
-    const y = d3.scaleBand().domain(methods.map(labelOf)).range([0, ih]).padding(0.28);
+    const y = d3.scaleBand().domain(labeled.map((d) => d._uniqueLabel)).range([0, ih]).padding(0.28);
     const x = d3.scaleLinear().domain([0, 1]).range([0, iw]);
 
     const yAxis = g.append("g").call(d3.axisLeft(y));
-    yAxis.selectAll("text").style("fill", "#e2e8f0").style("font-size", "11px");
+    yAxis.selectAll("text").style("fill", "#e2e8f0").style("font-size", "10.5px");
 
     g.append("g")
       .attr("transform", `translate(0,${ih})`)
@@ -424,52 +547,55 @@ async function mountD3Chart(container, methods, onPick) {
       .style("fill", "#94a3b8");
 
     g.selectAll("rect.eff")
-      .data(methods, (d) => d.method_id)
+      .data(labeled, (d) => d.method_id)
       .join("rect")
       .attr("class", "eff")
       .attr("x", 0)
-      .attr("y", (d) => y(labelOf(d)))
+      .attr("y", (d) => y(d._uniqueLabel))
       .attr("height", y.bandwidth() * 0.52)
-      .attr("width", (d) => x(d.joint_efficacy_score))
+      .attr("width", (d) => x(d._eff))
       .attr("fill", "#38bdf8")
       .style("cursor", "pointer")
       .on("click", (_, d) => onPick(d));
 
     g.selectAll("text.eff-val")
-      .data(methods, (d) => d.method_id)
+      .data(labeled, (d) => d.method_id)
       .join("text")
       .attr("class", "eff-val")
-      .attr("x", (d) => x(d.joint_efficacy_score) + 4)
-      .attr("y", (d) => y(labelOf(d)) + y.bandwidth() * 0.34)
+      .attr("x", (d) => x(d._eff) + 4)
+      .attr("y", (d) => y(d._uniqueLabel) + y.bandwidth() * 0.34)
       .style("fill", "#7dd3fc")
       .style("font-size", "10px")
-      .text((d) => Number(d.joint_efficacy_score).toFixed(2));
+      .text((d) => d._eff.toFixed(2));
 
     g.selectAll("rect.ctrl")
-      .data(methods, (d) => d.method_id)
+      .data(labeled, (d) => d.method_id)
       .join("rect")
       .attr("class", "ctrl")
       .attr("x", 0)
-      .attr("y", (d) => y(labelOf(d)) + y.bandwidth() * 0.56)
+      .attr("y", (d) => y(d._uniqueLabel) + y.bandwidth() * 0.56)
       .attr("height", y.bandwidth() * 0.34)
-      .attr("width", (d) => x(d.process_control_score))
+      .attr("width", (d) => x(d._ctrl))
       .attr("fill", "#a78bfa")
       .style("cursor", "pointer")
       .on("click", (_, d) => onPick(d));
 
     function setActive(activeId) {
-      yAxis.selectAll("text").style("fill", (lbl) => {
-        const found = methods.find((item) => labelOf(item) === lbl);
-        return found && found.method_id === activeId ? "#38bdf8" : "#e2e8f0";
-      }).style("font-weight", (lbl) => {
-        const found = methods.find((item) => labelOf(item) === lbl);
-        return found && found.method_id === activeId ? "700" : "400";
-      });
+      yAxis
+        .selectAll("text")
+        .style("fill", (lbl) => {
+          const found = labeled.find((item) => item._uniqueLabel === lbl);
+          return found && found.method_id === activeId ? "#38bdf8" : "#e2e8f0";
+        })
+        .style("font-weight", (lbl) => {
+          const found = labeled.find((item) => item._uniqueLabel === lbl);
+          return found && found.method_id === activeId ? "700" : "400";
+        });
     }
 
     return { setActive };
   } catch (err) {
-    container.innerHTML = `<div style="padding:1rem;color:#fca5a5;">D3 fallback view: ${String(err)}</div>`;
+    container.textContent = `D3 fallback view: ${String(err)}`;
     return { setActive: () => {} };
   }
 }
@@ -482,6 +608,7 @@ async function mountD3Chart(container, methods, onPick) {
   renderLists(data);
 
   const sel = document.getElementById("methodSelect");
+  const envSel = document.getElementById("envSelect");
   const sld = document.getElementById("pressureSlider");
   const twSld = document.getElementById("twistSlider");
   const ro = document.getElementById("pressureReadout");
@@ -490,17 +617,27 @@ async function mountD3Chart(container, methods, onPick) {
   const resetBtn = document.getElementById("resetViewBtn");
   const tabsEl = document.getElementById("microscopyTabs");
 
-  let activeMicroMode = MICROSCOPY_MODES[0].id;
+  let activeMicroMode = SCHEMATIC_MODES[0].id;
   if (tabsEl) {
-    tabsEl.innerHTML = MICROSCOPY_MODES.map(
-      (m, idx) => `<button type="button" class="tab-btn ${idx === 0 ? "active" : ""}" data-mode="${m.id}">${m.label}</button>`
-    ).join("");
+    tabsEl.textContent = "";
+    SCHEMATIC_MODES.forEach((m, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `tab-btn ${idx === 0 ? "active" : ""}`;
+      btn.setAttribute("data-mode", m.id);
+      btn.textContent = m.label;
+      tabsEl.appendChild(btn);
+    });
   }
 
   if (sel) {
-    sel.innerHTML = data.methods
-      .map((m) => `<option value="${m.method_id}">${m.method_name}</option>`)
-      .join("");
+    sel.textContent = "";
+    data.methods.forEach((m) => {
+      const opt = document.createElement("option");
+      opt.value = m.method_id;
+      opt.textContent = m.method_name;
+      sel.appendChild(opt);
+    });
   }
 
   const threeCtrl = await mountThreeView(document.getElementById("threeContainer"), resetBtn);
@@ -511,17 +648,18 @@ async function mountD3Chart(container, methods, onPick) {
 
   function sync() {
     const active = (sel && data.methods.find((m) => m.method_id === sel.value)) || data.methods[0];
+    const envMode = (envSel && envSel.value) || "vacuum_bag_twist";
     const p = Number((sld && sld.value) || 55);
     const tw = Number((twSld && twSld.value) || 40);
     if (ro) ro.textContent = `${p}%`;
     if (twRo) twRo.textContent = `${tw}%`;
     threeCtrl.update(p, tw, active);
     d3Ctrl.setActive(active ? active.method_id : "");
-    renderMicroscopy(activeMicroMode, p, tw, active);
+    renderMicroscopy(activeMicroMode, p, tw, envMode, active);
     if (cap && active) {
       cap.textContent =
-        `${active.method_name} (${active.thermal_regime}) — ${active.oxide_rupture_mechanism} ` +
-        `[Efficacy: ${Number(active.joint_efficacy_score).toFixed(2)}, Control: ${Number(active.process_control_score).toFixed(2)}, ` +
+        `${active.method_name} (${active.thermal_regime}, env=${envMode}) — ${active.oxide_rupture_mechanism} ` +
+        `[Efficacy: ${clamp01(active.joint_efficacy_score, 0).toFixed(2)}, Control: ${clamp01(active.process_control_score, 0).toFixed(2)}, ` +
         `${active.citation_type}: ${active.locator}]`;
     }
   }
@@ -530,13 +668,14 @@ async function mountD3Chart(container, methods, onPick) {
     tabsEl.addEventListener("click", (ev) => {
       const btn = ev.target.closest(".tab-btn");
       if (!btn) return;
-      activeMicroMode = btn.getAttribute("data-mode") || MICROSCOPY_MODES[0].id;
+      activeMicroMode = btn.getAttribute("data-mode") || SCHEMATIC_MODES[0].id;
       tabsEl.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
       sync();
     });
   }
 
   if (sel) sel.addEventListener("change", sync);
+  if (envSel) envSel.addEventListener("change", sync);
   if (sld) sld.addEventListener("input", sync);
   if (twSld) twSld.addEventListener("input", sync);
   sync();

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Upgraded idempotent one-shot build, SQLite + JSON + VTK + CLI audit check,
-# Docker smoke test, git commit/push, gh api Pages setup/monitor, HTTP
-# cache-busted probe, and xdg-open launcher.
+# Upgraded idempotent one-shot build, SQLite schema migration + integrity check,
+# JSON + VTK + CLI audit check, Docker smoke test, git push, gh api Pages setup,
+# workflow watch, HTTP cache-busted probe, and xdg-open launcher.
 #
 # Verified references:
 # - GitHub REST API Pages: https://docs.github.com/rest/pages/pages
@@ -12,6 +12,8 @@
 #   the addition of filler metal."
 #
 # Strict rules: no sed, no set -e, no 2>/dev/null, no subprocess.run, no exit, no rm -rf.
+
+export PYTHONDONTWRITEBYTECODE=1
 
 DEFAULT_SLUG="cold-welding-device-method-audit"
 APP_NAME="${1:-${APP_NAME:-$DEFAULT_SLUG}}"
@@ -31,7 +33,7 @@ log_ev "START one_shot_deploy_verify.sh pwd=$PWD app=$APP_NAME owner=$OWNER repo
 
 log_ev "[1/6] Checking required project files, OpenFOAM/ParaView tools, and bytecode hygiene"
 MISSING_FILES=0
-for req in .github/workflows/pages.yml web/index.html web/styles.css web/app.js web/audit_data.json scripts/init_audit_db.py scripts/serve_explainer.py scripts/export_paraview_vtk.py scripts/audit_cli_tool.py Dockerfile; do
+for req in .gitignore .github/workflows/pages.yml web/index.html web/styles.css web/app.js web/audit_data.json scripts/init_audit_db.py scripts/serve_explainer.py scripts/export_paraview_vtk.py scripts/audit_cli_tool.py Dockerfile; do
   if [ -e "$req" ]; then
     log_ev "FILE_OK path=$req"
   else
@@ -46,7 +48,7 @@ fi
 command -v foamRun || command -v simpleFoam || log_ev "TOOL_OPTIONAL openfoam=not_installed_using_sqlite_vtk_bridge"
 command -v paraview || log_ev "TOOL_OPTIONAL paraview=not_installed_vtk_ready_in_paraview_dir"
 
-python3 - <<'PY'
+python3 -B - <<'PY'
 import datetime, os
 
 def now():
@@ -63,9 +65,9 @@ for root, _, files in os.walk("."):
 print(f"[{now()}] [TELEMETRY] bytecode_count={len(pyc_files)} files={pyc_files}")
 PY
 
-log_ev "[2/6] Initializing SQLite DB, exporting JSON/VTK, running CLI tool, and testing Docker backend"
+log_ev "[2/6] Initializing/migrating SQLite DB, exporting JSON/VTK, running CLI tool, and testing Docker backend"
 if [ -f "scripts/init_audit_db.py" ]; then
-  python3 scripts/init_audit_db.py
+  python3 -B scripts/init_audit_db.py
   DB_RC=$?
   log_ev "SQLITE_INIT_DONE rc=$DB_RC"
   if [ "$DB_RC" -ne 0 ]; then
@@ -73,8 +75,8 @@ if [ -f "scripts/init_audit_db.py" ]; then
   fi
 fi
 
-if [ -f "scripts/export_paraview_vtk.py" ]; then
-  python3 scripts/export_paraview_vtk.py
+if [ "$OVERALL_OK" -eq 1 ] && [ -f "scripts/export_paraview_vtk.py" ]; then
+  python3 -B scripts/export_paraview_vtk.py
   VTK_RC=$?
   log_ev "VTK_EXPORT_DONE rc=$VTK_RC"
   if [ "$VTK_RC" -ne 0 ]; then
@@ -82,8 +84,8 @@ if [ -f "scripts/export_paraview_vtk.py" ]; then
   fi
 fi
 
-if [ -f "scripts/audit_cli_tool.py" ]; then
-  python3 scripts/audit_cli_tool.py summary
+if [ "$OVERALL_OK" -eq 1 ] && [ -f "scripts/audit_cli_tool.py" ]; then
+  python3 -B scripts/audit_cli_tool.py verify-db && python3 -B scripts/audit_cli_tool.py summary
   CLI_RC=$?
   log_ev "CLI_SUMMARY_DONE rc=$CLI_RC"
   if [ "$CLI_RC" -ne 0 ]; then
@@ -91,7 +93,7 @@ if [ -f "scripts/audit_cli_tool.py" ]; then
   fi
 fi
 
-if [ -f "Dockerfile" ] && [ "$MISSING_FILES" -eq 0 ]; then
+if [ "$OVERALL_OK" -eq 1 ] && [ -f "Dockerfile" ] && [ "$MISSING_FILES" -eq 0 ]; then
   log_ev "DOCKER_BUILD_START image=$IMAGE_TAG context=$PWD"
   docker build -t "$IMAGE_TAG" .
   BUILD_RC=$?
@@ -106,12 +108,12 @@ if [ -f "Dockerfile" ] && [ "$MISSING_FILES" -eq 0 ]; then
     if [ "$RUN_RC" -eq 0 ]; then
       SMOKE_RC=1
       PROBE_N=0
-      while [ "$PROBE_N" -lt 10 ]; do
+      while [ "$PROBE_N" -lt 12 ]; do
         PROBE_N=$((PROBE_N + 1))
         sleep 1
         curl -fsS -w "\n[TELEMETRY] http_code=%{http_code} total_time=%{time_total}s\n" "http://127.0.0.1:${HOST_PORT}/api/audit"
         SMOKE_RC=$?
-        log_ev "DOCKER_SMOKE_PROBE attempt=$PROBE_N/10 rc=$SMOKE_RC"
+        log_ev "DOCKER_SMOKE_PROBE attempt=$PROBE_N/12 rc=$SMOKE_RC"
         if [ "$SMOKE_RC" -eq 0 ]; then
           break
         fi
@@ -131,7 +133,7 @@ if [ -f "Dockerfile" ] && [ "$MISSING_FILES" -eq 0 ]; then
     OVERALL_OK=0
   fi
 else
-  log_err "DOCKER_BUILD_SKIPPED missing_files=$MISSING_FILES"
+  log_err "DOCKER_BUILD_SKIPPED overall_ok=$OVERALL_OK missing_files=$MISSING_FILES"
   OVERALL_OK=0
 fi
 
@@ -162,6 +164,12 @@ else
   log_ev "GIT_REMOTE_ADD rc=$? url=$REMOTE_URL"
 fi
 
+TRACKED_PYC="$(git ls-files '*.pyc' '*.pyo')"
+if [ -n "$TRACKED_PYC" ]; then
+  log_ev "GIT_UNTRAK_PYC files=$TRACKED_PYC"
+  git rm --cached -f -- '*.pyc' '*.pyo' || log_ev "GIT_UNTRAK_PYC_NONE"
+fi
+
 SCOPE_PATHS=()
 for candidate in .gitignore .github/workflows/pages.yml README.txt requirements.txt Dockerfile docker-compose.yml openfoam paraview scripts web tests; do
   if [ -e "$candidate" ]; then
@@ -173,7 +181,7 @@ if [ "${#SCOPE_PATHS[@]}" -gt 0 ]; then
   git add "${SCOPE_PATHS[@]}"
   log_ev "GIT_ADD_DONE rc=$?"
   git status --short -- "${SCOPE_PATHS[@]}"
-  git commit -m "chore: integrate vacuum/galling physics, audit cli tool, and deploy sync" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
+  git commit -m "chore: migrate sqlite schema, integrate vacuum/galling tools, and harden deploy" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
   log_ev "GIT_PUSH_START remote=origin branch=HEAD target=${OWNER}/${REPO}"
   git push -u origin HEAD
   PUSH_RC=$?

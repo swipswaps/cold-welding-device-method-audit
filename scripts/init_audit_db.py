@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Initialize SQLite audit DB, export JSON snapshot for GitHub Pages.
+"""Initialize SQLite audit DB with safe schema migration & JSON snapshot export.
 
 Verified references:
+- TWI Solid State Welding:
+  https://www.twi-global.com/technical-knowledge/faqs/what-is-solid-state-welding
+  Quote: "Solid-state welding is a group of welding processes that produces
+  coalescence at temperatures essentially below the melting point of the base
+  materials being joined, without the addition of filler metal."
 - Kou, S. (2003). Welding Metallurgy (2nd ed.). ISBN: 0-471-43491-4.
   https://dl.ojocv.gov.et/admin_/book/Welding%20Metallurgy%20Second%20Edition%20By%20Sindo%20Kou.pdf
   Quote: "Cold welding is a solid-state welding process in which coalescence is
@@ -11,11 +16,8 @@ Verified references:
   Quote: "Cold welding (CW) is a solid-state welding process in which coalescence is
   produced by the localized application of pressure at room temperature without
   melting."
-- TWI Solid State Welding:
-  https://www.twi-global.com/technical-knowledge/faqs/what-is-solid-state-welding
-  Quote: "Solid-state welding is a group of welding processes that produces
-  coalescence at temperatures essentially below the melting point of the base
-  materials being joined, without the addition of filler metal."
+- SQLite ALTER TABLE: https://www.sqlite.org/lang_altertable.html
+  Quote: "SQLite supports a limited subset of ALTER TABLE."
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = ROOT_DIR / "data" / "audit_evidence.sqlite"
 STATIC_JSON_PATH = ROOT_DIR / "web" / "audit_data.json"
+BACKUP_DIR = ROOT_DIR / "data" / "backups"
 
 SCHEMA_SQL = """
 PRAGMA foreign_keys = ON;
@@ -142,13 +145,13 @@ METHODS_SEED = [
     ),
     (
         "cold_pressure_spd",
-        "Cold Pressure Welding (SPD / Vacuum / Galling)",
+        "Cold Pressure Welding (Vacuum / Galling / Twist)",
         "Cold Weld / Galling",
         "Near-ambient / sub-melting",
-        "Oxide disruption plus normal/shear sliding or twisting exposes bare metal; surface tackiness differs from structural bond strength.",
+        "Surface oxide disruption plus normal/shear sliding or twisting exposes bare metal; light tackiness/galling differs from structural bond strength.",
         0.78,
         0.72,
-        "Demonstrated in vacuum gallium trials (light tackiness vs. pull strength) and ambient soft indium twisting/galling.",
+        "Vacuum gallium trials showed light surface tackiness with easy pull separation; soft indium twisting/galling showed strong sticking in air.",
         "src_messler",
     ),
     (
@@ -176,9 +179,9 @@ CLAIMS_SEED = [
     (
         "https://www.youtube.com/watch?v=pavp6dps6q0",
         "Vacuum & Galling Physics (pavp6dps6q0)",
-        "Distinguish Surface Tackiness/Galling from High-Strength Bond",
-        "Compare ambient oxide films, vacuum pressure/bagging, and soft-metal twist/friction galling with pull-test strength.",
-        0.89,
+        "Distinguish Surface Tackiness/Galling from Structural Joint Strength",
+        "Compare ambient oxide films, vacuum chamber/bagging, and soft-metal twist/friction galling against pull-test strength and crystal compatibility.",
+        0.92,
         "src_twi_solid_state",
     ),
     (
@@ -195,20 +198,65 @@ TRIALS_SEED = [
     (
         "cold_pressure_spd",
         "Gallium / Gallium (Vacuum Chamber & Vacuum Bag)",
-        "Vacuum + mechanical press/twist",
+        "Vacuum + mechanical press/wiggle/twist",
         0.65,
-        "Surface adhesion/tackiness observed under vacuum, but separated easily on pull test.",
+        "Surface adhesion/tackiness observed under vacuum bag + twist, but separated easily on pull test.",
         "https://www.youtube.com/watch?v=pavp6dps6q0",
     ),
     (
         "cold_pressure_spd",
-        "Indium / Indium (Ambient Air + Twist)",
+        "Indium / Indium (Ambient Air + Flat Twist)",
         "Ambient air + frictional twist",
         0.85,
-        "Soft metal flat contact + twist produced strong sticking/galling even in air.",
+        "Soft metal flat contact + twist produced strong sticking/galling even in ambient air.",
+        "https://www.youtube.com/watch?v=pavp6dps6q0",
+    ),
+    (
+        "cold_pressure_spd",
+        "Dissimilar Crystal Pair (Control Reference)",
+        "Ambient / mechanical contact",
+        0.20,
+        "Dissimilar crystal structures resist simple cold welding/galling without sufficient deformation/interdiffusion.",
         "https://www.youtube.com/watch?v=pavp6dps6q0",
     ),
 ]
+
+
+def _backup_if_existing(db_path: Path) -> Path | None:
+    if not db_path.exists():
+        return None
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    backup_path = BACKUP_DIR / f"{db_path.name}.pre-migration.sqlite3"
+    src = sqlite3.connect(str(db_path))
+    dst = sqlite3.connect(str(backup_path))
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    return backup_path
+
+
+def _migrate_existing_tables(conn: sqlite3.Connection) -> list[str]:
+    applied: list[str] = []
+    tables = {
+        row[0]
+        for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+    }
+    if "method_evaluations" in tables:
+        cols = {
+            row[1]
+            for row in conn.execute("PRAGMA table_info(method_evaluations)")
+        }
+        if "short_label" not in cols:
+            conn.execute(
+                "ALTER TABLE method_evaluations ADD COLUMN short_label TEXT NOT NULL DEFAULT 'Unlabeled Method'"
+            )
+            conn.execute(
+                "UPDATE method_evaluations SET short_label = method_name WHERE short_label = 'Unlabeled Method'"
+            )
+            applied.append("method_evaluations.short_label")
+    return applied
 
 
 def query_payload_from_db(db_path: Path) -> dict:
@@ -244,48 +292,59 @@ def query_payload_from_db(db_path: Path) -> dict:
 def init_db(db_path: Path = DB_PATH, json_path: Path = STATIC_JSON_PATH) -> Path:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     json_path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(db_path) as conn:
-        conn.executescript(SCHEMA_SQL)
-        conn.executemany(
-            """
-            INSERT OR REPLACE INTO sources
-                (source_id, title, citation_type, locator, url, audit_note)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            SOURCES_SEED,
-        )
-        conn.executemany(
-            """
-            INSERT OR REPLACE INTO method_evaluations
-                (method_id, method_name, short_label, thermal_regime, oxide_rupture_mechanism,
-                 joint_efficacy_score, process_control_score, evidence_summary, source_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            METHODS_SEED,
-        )
-        conn.execute("DELETE FROM video_audit_claims")
-        conn.execute("DELETE FROM sqlite_sequence WHERE name='video_audit_claims'")
-        conn.executemany(
-            """
-            INSERT INTO video_audit_claims
-                (video_url, topic_area, audit_verdict, required_verification,
-                 confidence_weight, source_id)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            CLAIMS_SEED,
-        )
-        existing_trials = conn.execute("SELECT COUNT(*) FROM experimental_trials").fetchone()[0]
-        if existing_trials == 0:
+    backup_path = _backup_if_existing(db_path)
+
+    with sqlite3.connect(db_path, isolation_level=None) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            _migrate_existing_tables(conn)
+            conn.executescript(SCHEMA_SQL)
             conn.executemany(
                 """
-                INSERT INTO experimental_trials
-                    (method_id, material_pair, environment_mode, shear_twist_index,
-                     joint_strength_note, reference_video)
+                INSERT OR REPLACE INTO sources
+                    (source_id, title, citation_type, locator, url, audit_note)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                TRIALS_SEED,
+                SOURCES_SEED,
             )
-        conn.commit()
+            conn.executemany(
+                """
+                INSERT OR REPLACE INTO method_evaluations
+                    (method_id, method_name, short_label, thermal_regime, oxide_rupture_mechanism,
+                     joint_efficacy_score, process_control_score, evidence_summary, source_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                METHODS_SEED,
+            )
+            conn.execute("DELETE FROM video_audit_claims")
+            conn.execute("DELETE FROM sqlite_sequence WHERE name='video_audit_claims'")
+            conn.executemany(
+                """
+                INSERT INTO video_audit_claims
+                    (video_url, topic_area, audit_verdict, required_verification,
+                     confidence_weight, source_id)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                CLAIMS_SEED,
+            )
+            existing_trials = conn.execute("SELECT COUNT(*) FROM experimental_trials").fetchone()[0]
+            if existing_trials == 0:
+                conn.executemany(
+                    """
+                    INSERT INTO experimental_trials
+                        (method_id, material_pair, environment_mode, shear_twist_index,
+                         joint_strength_note, reference_video)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    TRIALS_SEED,
+                )
+            integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
+            if integrity != "ok":
+                raise RuntimeError(f"SQLite integrity check failed: {integrity}")
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
 
     payload = query_payload_from_db(db_path)
     json_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
@@ -301,7 +360,18 @@ def main() -> None:
             "video_audit_claims": conn.execute("SELECT COUNT(*) FROM video_audit_claims").fetchone()[0],
             "experimental_trials": conn.execute("SELECT COUNT(*) FROM experimental_trials").fetchone()[0],
         }
-    print(json.dumps({"database": str(path), "json_export": str(STATIC_JSON_PATH), "counts": counts}, indent=2))
+        cols = [row[1] for row in conn.execute("PRAGMA table_info(method_evaluations)")]
+    print(
+        json.dumps(
+            {
+                "database": str(path),
+                "json_export": str(STATIC_JSON_PATH),
+                "method_evaluations_columns": cols,
+                "counts": counts,
+            },
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

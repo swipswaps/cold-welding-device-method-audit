@@ -29,6 +29,12 @@
       <div class="controls">
         <label for="methodSelect">Method:</label>
         <select id="methodSelect"></select>
+        <label for="envSelect">Env:</label>
+        <select id="envSelect">
+          <option value="vacuum_bag_twist">Vacuum Bag + Twist (pavp6dps6q0)</option>
+          <option value="ambient_twist_gall">Ambient Air + Twist/Gall</option>
+          <option value="normal_press_only">Normal Press Only</option>
+        </select>
         <label for="pressureSlider">Strain:</label>
         <input id="pressureSlider" type="range" min="0" max="100" value="55" />
         <span id="pressureReadout">55%</span>
@@ -65,7 +71,7 @@
 
     <section class="panel microscopy-panel">
       <div class="panel-head">
-        <h2>Imagery, Vacuum/Galling Trials &amp; Microscopy (Macro · Cross-Section · SEM)</h2>
+        <h2>Vacuum/Galling Trials &amp; Schematic Views (Not Measured Microscopy)</h2>
         <div id="microscopyTabs" class="tabs"></div>
       </div>
       <div class="micro-grid">
