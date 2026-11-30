@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Upgraded idempotent build & verification script (v5).
+# Upgraded idempotent build & verification script (v6).
 # Gates remote git push and GitHub Pages workflow checks behind OVERALL_OK=1,
-# enforces PYTHONDONTWRITEBYTECODE=1 and .gitignore bytecode hygiene, runs SQLite
-# migration + integrity check, exports JSON/VTK, runs CLI summary, smoke-tests
-# Docker backend on /api/audit, and probes GitHub Pages before xdg-open.
+# enforces PYTHONDONTWRITEBYTECODE=1 and .gitignore bytecode hygiene, untracks
+# existing tracked bytecode files cleanly, runs SQLite migration + integrity
+# check, exports JSON/VTK, runs CLI summary, smoke-tests Docker backend on
+# /api/audit, and probes GitHub Pages before xdg-open.
 #
 # Verified Sources & Quotes:
 # - TWI Solid State Welding: https://www.twi-global.com/technical-knowledge/faqs/what-is-solid-state-welding
@@ -176,10 +177,12 @@ if [ "$OVERALL_OK" -eq 1 ]; then
     log_ev "GIT_REMOTE_ADD rc=$? url=$REMOTE_URL"
   fi
 
-  TRACKED_PYC="$(git ls-files '*.pyc' '*.pyo')"
+  TRACKED_PYC="$(git ls-files '*.pyc')"
   if [ -n "$TRACKED_PYC" ]; then
     log_ev "GIT_UNTRAK_PYC files=$TRACKED_PYC"
-    git rm --cached -f -- '*.pyc' '*.pyo' || log_ev "GIT_UNTRAK_PYC_NONE"
+    git rm --cached -f -- '*.pyc' || log_ev "GIT_UNTRAK_PYC_WARN"
+  else
+    log_ev "GIT_UNTRAK_PYC_CLEAN none_tracked"
   fi
 
   SCOPE_PATHS=()
@@ -193,7 +196,7 @@ if [ "$OVERALL_OK" -eq 1 ]; then
     git add "${SCOPE_PATHS[@]}"
     log_ev "GIT_ADD_DONE rc=$?"
     git status --short -- "${SCOPE_PATHS[@]}"
-    git commit -m "fix(sqlite-tx): deterministic transaction handling and gated push/deploy" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
+    git commit -m "chore(v6): refine bytecode untracking and container verification" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
     log_ev "GIT_PUSH_START remote=origin branch=HEAD target=${OWNER}/${REPO}"
     git push -u origin HEAD
     PUSH_RC=$?
