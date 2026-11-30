@@ -1,0 +1,20 @@
+# vtk DataFile Version 3.0
+Cold-welding method audit scores exported from SQLite
+ASCII
+DATASET STRUCTURED_POINTS
+DIMENSIONS 4 1 1
+ORIGIN 0.0 0.0 0.0
+SPACING 1.0 1.0 1.0
+POINT_DATA 4
+SCALARS joint_efficacy float 1
+LOOKUP_TABLE default
+0.3500
+0.7800
+0.9000
+0.8600
+SCALARS process_control float 1
+LOOKUP_TABLE default
+0.3000
+0.7200
+0.8200
+0.8400

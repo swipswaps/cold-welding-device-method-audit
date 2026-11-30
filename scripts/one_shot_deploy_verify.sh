@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
-# Upgraded idempotent one-shot SQLite + Docker test, git remote/push,
-# gh api Pages setup/monitor, HTTP verification, and xdg-open launcher.
+# Idempotent one-shot SQLite + VTK/OpenFOAM/ParaView check + Docker test +
+# git remote/push + gh api Pages setup/monitor + HTTP check + xdg-open.
+#
+# Verified references:
+# - GitHub REST API Pages: https://docs.github.com/rest/pages/pages
+#   Quote: "The Pages API lets you configure and manage GitHub Pages sites for a repository."
+# - Messler, R. W. Jr. Principles of Welding, ISBN: 978-0-471-25376-1
+#   https://rexresearch1.com/WeldingLibrary/PrinciplesWeldingProcessesPhysicsChemistryMetallurgyMessler.pdf
+#   Quote: "Cold welding (CW) is a solid-state welding process in which coalescence is
+#   produced by the localized application of pressure at room temperature without melting."
+#
 # Strict rules: no sed, no set -e, no 2>/dev/null, no subprocess.run, no exit, no rm -rf.
 
 DEFAULT_SLUG="cold-welding-device-method-audit"
@@ -19,9 +28,9 @@ log_err() { echo "[$(ts)] [ERROR] $*" >&2; }
 
 log_ev "START one_shot_deploy_verify.sh pwd=$PWD app=$APP_NAME owner=$OWNER repo=$REPO url=$PAGES_URL"
 
-log_ev "[1/6] Checking required project files and bytecode hygiene"
+log_ev "[1/6] Checking required project files, OpenFOAM/ParaView tools, and bytecode hygiene"
 MISSING_FILES=0
-for req in .github/workflows/pages.yml web/index.html web/styles.css web/app.js scripts/init_audit_db.py scripts/serve_explainer.py Dockerfile; do
+for req in .github/workflows/pages.yml web/index.html web/styles.css web/app.js scripts/init_audit_db.py scripts/serve_explainer.py scripts/export_paraview_vtk.py Dockerfile; do
   if [ -e "$req" ]; then
     log_ev "FILE_OK path=$req"
   else
@@ -33,8 +42,11 @@ if [ "$MISSING_FILES" -ne 0 ]; then
   OVERALL_OK=0
 fi
 
+command -v foamRun || command -v simpleFoam || log_ev "TOOL_OPTIONAL openfoam=not_installed_using_sqlite_vtk_bridge"
+command -v paraview || log_ev "TOOL_OPTIONAL paraview=not_installed_vtk_ready_in_paraview_dir"
+
 python3 - <<'PY'
-import datetime, os, subprocess
+import datetime, os
 
 def now():
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -50,12 +62,21 @@ for root, _, files in os.walk("."):
 print(f"[{now()}] [TELEMETRY] bytecode_count={len(pyc_files)} files={pyc_files}")
 PY
 
-log_ev "[2/6] Initializing SQLite DB (and web/audit_data.json) and testing Docker backend"
+log_ev "[2/6] Initializing SQLite DB, exporting VTK for ParaView, and testing Docker backend"
 if [ -f "scripts/init_audit_db.py" ]; then
   python3 scripts/init_audit_db.py
   DB_RC=$?
   log_ev "SQLITE_INIT_DONE rc=$DB_RC"
   if [ "$DB_RC" -ne 0 ]; then
+    OVERALL_OK=0
+  fi
+fi
+
+if [ -f "scripts/export_paraview_vtk.py" ]; then
+  python3 scripts/export_paraview_vtk.py
+  VTK_RC=$?
+  log_ev "VTK_EXPORT_DONE rc=$VTK_RC"
+  if [ "$VTK_RC" -ne 0 ]; then
     OVERALL_OK=0
   fi
 fi
@@ -132,7 +153,7 @@ else
 fi
 
 SCOPE_PATHS=()
-for candidate in .gitignore .github/workflows/pages.yml README.txt requirements.txt Dockerfile docker-compose.yml scripts web tests; do
+for candidate in .gitignore .github/workflows/pages.yml README.txt requirements.txt Dockerfile docker-compose.yml openfoam paraview scripts web tests; do
   if [ -e "$candidate" ]; then
     SCOPE_PATHS+=("$candidate")
   fi
@@ -142,7 +163,7 @@ if [ "${#SCOPE_PATHS[@]}" -gt 0 ]; then
   git add "${SCOPE_PATHS[@]}"
   log_ev "GIT_ADD_DONE rc=$?"
   git status --short -- "${SCOPE_PATHS[@]}"
-  git commit -m "chore: upgrade explainer UI, static DB export, and verification" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
+  git commit -m "chore: add paraview vtk bridge, openfoam notes, and verification" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
   log_ev "GIT_PUSH_START remote=origin branch=HEAD target=${OWNER}/${REPO}"
   git push -u origin HEAD
   PUSH_RC=$?
