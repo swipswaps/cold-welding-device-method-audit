@@ -1,13 +1,16 @@
 // Interactive Three.js + D3.js explainer for Cold-Welding Device & Method Audit.
 // Updates 3D geometry, oxide layer fragmentation, metallic bridge count/scale,
 // camera framing, and HUD telemetry visibly whenever Method, Env, Strain, or
-// Twist/Shear changes. Uses `textContent` for safe DOM updates (OWASP XSS guidance).
+// Twist/Shear changes, and documents OpenFOAM/VTK + microscopy realism limits.
+// Uses `textContent` for safe DOM updates (OWASP XSS guidance).
 //
 // Verified references:
 // - OWASP DOM-based XSS Prevention:
 //   https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html
 //   Quote: "The most fundamental safe way to populate the DOM with untrusted
 //   data is to use the safe assignment property textContent."
+// - OpenFOAM Documentation: https://foam.sourceforge.io/docs/
+// - VTK File Formats: https://vtk.org/wp-content/uploads/2015/04/file-formats.pdf
 // - TWI Solid State Welding:
 //   https://www.twi-global.com/technical-knowledge/faqs/what-is-solid-state-welding
 // - The Action Lab (pavp6dps6q0): http://www.youtube.com/watch?v=pavp6dps6q0
@@ -335,8 +338,7 @@ function updateThreeScene(snapCamera = false) {
   if (els.threeCaption) {
     els.threeCaption.textContent =
       `${m.method_name} (${m.thermal_regime}, env=${state.envMode}) — ${m.evidence_summary} ` +
-      `[Efficacy: ${Number(m.joint_efficacy_score).toFixed(2)}, Control: ${Number(m.process_control_score).toFixed(2)}, ` +
-      `${m.citation_type}: ${m.locator}]`;
+      `[OpenFOAM/VTK bridge ready; synthetic model vs. microscopy: ${m.citation_type}: ${m.locator}]`;
   }
 }
 
@@ -517,10 +519,9 @@ function renderSchematic() {
 
     els.schematicNotes.textContent =
       `Active Mode: Schematic: Macro Joint & Twist\n` +
-      `Modality: Synthetic Schematic Illustration (Not Measured Fractography)\n` +
+      `Modality: Synthetic Schematic + OpenFOAM/VTK Field Bridge (Not Measured Microscopy)\n` +
       `State: ${m.method_name} | env=${state.envMode} @ ${state.strainPct}% strain, ${state.twistPct}% twist/shear\n` +
-      `Inspect For: Macroscopic pressing, pressing+twist, and joint alignment under ${eProf.label}.\n` +
-      `Caveat: Illustrative only; does not replace instrumented peel/lap-shear or cross-section testing.`;
+      `Microscopy Improvement: Pair continuum/VTK fields with calibrated optical/SEM/EBSD micrographs, scale bars, and pull/peel tests under ${eProf.label}.`;
   } else if (tab === "oxide") {
     const oxideBand = document.createElementNS(svgNs, "rect");
     oxideBand.setAttribute("x", "110");
@@ -548,10 +549,9 @@ function renderSchematic() {
 
     els.schematicNotes.textContent =
       `Active Mode: Schematic: Bond Line vs. Oxide\n` +
-      `Modality: Synthetic Schematic Illustration (Not Measured Metallography)\n` +
+      `Modality: Synthetic Schematic + OpenFOAM/VTK Field Bridge (Not Measured Metallography)\n` +
       `State: ${m.method_name} | env=${state.envMode} @ ${state.strainPct}% strain, ${state.twistPct}% twist/shear\n` +
-      `Inspect For: Conceptual model of interfacial oxide film disruption vs. nascent metallic bridge count.\n` +
-      `Caveat: Illustrative schematic only; true cross-section requires metallographic preparation and optical/SEM inspection.`;
+      `Microscopy Improvement: Cross-sectional TEM/EDS and etched metallography resolve true oxide continuity, voids, and grain boundary bridging beyond VTK scalars.`;
   } else {
     const gallingIdx = Math.min(1, Math.max(0.05, (state.twistPct / 100) * 0.7 + (state.strainPct / 100) * 0.3));
     const pts = [0.75, 0.55, 0.35, 0.65, 0.42, 0.25, 0.70, 0.48, 0.28];
@@ -570,10 +570,9 @@ function renderSchematic() {
 
     els.schematicNotes.textContent =
       `Active Mode: Schematic: Galling / Tackiness Index\n` +
-      `Modality: Synthetic Schematic Illustration (Not Measured Fractography)\n` +
+      `Modality: Synthetic Schematic + OpenFOAM/VTK Field Bridge (Not Measured Fractography)\n` +
       `State: ${m.method_name} | env=${state.envMode} @ ${state.strainPct}% strain, ${state.twistPct}% twist/shear (schematic index: ${gallingIdx.toFixed(2)})\n` +
-      `Inspect For: Conceptual shear/twist galling behavior vs. pull-test bond strength (cf. gallium vs. indium in pavp6dps6q0).\n` +
-      `Caveat: Model-driven index only; surface tackiness or galling does not guarantee high tensile/peel strength.`;
+      `Microscopy Improvement: SEM fractography and surface profilometry separate mechanical galling/tackiness from cohesive structural bonds (cf. pavp6dps6q0).`;
   }
 
   els.schematicHost.replaceChildren(svg);

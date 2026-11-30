@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
-# Upgraded idempotent build & verification script (v10).
+# Upgraded idempotent build & verification script (v12).
 # Gates remote git push and GitHub Pages workflow checks behind OVERALL_OK=1,
 # enforces PYTHONDONTWRITEBYTECODE=1 and .gitignore bytecode hygiene, untracks
 # existing tracked bytecode files cleanly, runs SQLite migration + integrity
-# check, exports JSON/VTK, runs CLI summary, smoke-tests Docker backend on
-# /api/audit, and probes GitHub Pages before xdg-open.
+# check, runs OpenFOAM/ParaView bridge + VTK export, runs CLI summary,
+# smoke-tests Docker backend on /api/audit, and probes GitHub Pages before xdg-open.
 #
 # Verified Sources & Quotes:
+# - OpenFOAM Documentation: https://foam.sourceforge.io/docs/
+#   Quote: "OpenFOAM is a free, open source CFD software."
+# - VTK File Formats: https://vtk.org/wp-content/uploads/2015/04/file-formats.pdf
+#   Quote: "The visualization toolkit provides a number of file formats suitable
+#   for use by the graphics model."
 # - TWI Solid State Welding: https://www.twi-global.com/technical-knowledge/faqs/what-is-solid-state-welding
 #   Quote: "Solid-state welding is a group of welding processes that produces coalescence at
 #   temperatures essentially below the melting point of the base materials being joined, without
@@ -45,7 +50,7 @@ log_ev "START one_shot_deploy_verify.sh pwd=$PWD app=$APP_NAME owner=$OWNER repo
 
 log_ev "[1/6] Checking required project files, OpenFOAM/ParaView tools, and bytecode hygiene"
 MISSING_FILES=0
-for req in .gitignore .github/workflows/pages.yml web/index.html web/styles.css web/app.js web/audit_data.json scripts/init_audit_db.py scripts/serve_explainer.py scripts/export_paraview_vtk.py scripts/audit_cli_tool.py Dockerfile; do
+for req in .gitignore .github/workflows/pages.yml web/index.html web/styles.css web/app.js web/audit_data.json scripts/init_audit_db.py scripts/generate_openfoam_paraview_bridge.py scripts/serve_explainer.py scripts/export_paraview_vtk.py scripts/audit_cli_tool.py Dockerfile; do
   if [ -e "$req" ]; then
     log_ev "FILE_OK path=$req"
   else
@@ -77,12 +82,21 @@ for root, _, files in os.walk("."):
 print(f"[{now()}] [TELEMETRY] bytecode_count={len(pyc_files)} files={pyc_files}")
 PY
 
-log_ev "[2/6] Initializing/migrating SQLite DB, exporting JSON/VTK, running CLI tool, and testing Docker backend"
+log_ev "[2/6] Initializing/migrating SQLite DB, exporting JSON/VTK/OpenFOAM bridge, running CLI tool, and testing Docker backend"
 if [ -f "scripts/init_audit_db.py" ]; then
   python3 -B scripts/init_audit_db.py
   DB_RC=$?
   log_ev "SQLITE_INIT_DONE rc=$DB_RC"
   if [ "$DB_RC" -ne 0 ]; then
+    OVERALL_OK=0
+  fi
+fi
+
+if [ "$OVERALL_OK" -eq 1 ] && [ -f "scripts/generate_openfoam_paraview_bridge.py" ]; then
+  python3 -B scripts/generate_openfoam_paraview_bridge.py
+  OF_BRIDGE_RC=$?
+  log_ev "OPENFOAM_PARAVIEW_BRIDGE_DONE rc=$OF_BRIDGE_RC"
+  if [ "$OF_BRIDGE_RC" -ne 0 ]; then
     OVERALL_OK=0
   fi
 fi
@@ -196,7 +210,7 @@ if [ "$OVERALL_OK" -eq 1 ]; then
     git add "${SCOPE_PATHS[@]}"
     log_ev "GIT_ADD_DONE rc=$?"
     git status --short -- "${SCOPE_PATHS[@]}"
-    git commit -m "chore(v10): reactive 3d dropdown/slider updates and deploy verification" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
+    git commit -m "chore(v12): fix controlDict directory collision and complete deploy verification" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
     log_ev "GIT_PUSH_START remote=origin branch=HEAD target=${OWNER}/${REPO}"
     git push -u origin HEAD
     PUSH_RC=$?

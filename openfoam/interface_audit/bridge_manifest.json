@@ -1,0 +1,11 @@
+{
+  "openfoam_case_dir": "/home/owner/Documents/d6ca4e698cf08c34/repo/openfoam/interface_audit",
+  "vtk_field_file": "/home/owner/Documents/d6ca4e698cf08c34/repo/paraview/interface_field.vtk",
+  "dimensions": [
+    8,
+    4,
+    2
+  ],
+  "mean_joint_efficacy_score": 0.7225,
+  "microscopy_note": "Synthetic field bridge only; requires calibrated optical/SEM/TEM/EBSD and mechanical pull/peel/lap-shear data."
+}
