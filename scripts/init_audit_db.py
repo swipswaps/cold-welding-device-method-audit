@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""Initialize SQLite audit DB and export static JSON snapshot for GitHub Pages.
+"""Initialize SQLite audit DB, export JSON snapshot for GitHub Pages.
 
 Verified references:
 - Kou, S. (2003). Welding Metallurgy (2nd ed.). ISBN: 0-471-43491-4.
   https://dl.ojocv.gov.et/admin_/book/Welding%20Metallurgy%20Second%20Edition%20By%20Sindo%20Kou.pdf
-- Kou, S. (2020). Welding Metallurgy (3rd ed.). ISBN: 978-1-119-52481-6.
-  https://www.abebooks.com/Welding-Metallurgy-Kou-Sindo-Wiley/32238863283/bd
+  Quote: "Cold welding is a solid-state welding process in which coalescence is
+  produced by the use of mechanical force alone at room temperature."
 - Messler, R. W. Jr. (2004). Principles of Welding. ISBN: 978-0-471-25376-1.
   https://rexresearch1.com/WeldingLibrary/PrinciplesWeldingProcessesPhysicsChemistryMetallurgyMessler.pdf
-- TWI Solid State Welding Guide:
+  Quote: "Cold welding (CW) is a solid-state welding process in which coalescence is
+  produced by the localized application of pressure at room temperature without
+  melting."
+- TWI Solid State Welding:
   https://www.twi-global.com/technical-knowledge/faqs/what-is-solid-state-welding
-- GitHub Pages REST API:
-  https://docs.github.com/rest/pages/pages
+  Quote: "Solid-state welding is a group of welding processes that produces
+  coalescence at temperatures essentially below the melting point of the base
+  materials being joined, without the addition of filler metal."
 """
 
 from __future__ import annotations
@@ -39,6 +43,7 @@ CREATE TABLE IF NOT EXISTS sources (
 CREATE TABLE IF NOT EXISTS method_evaluations (
     method_id TEXT PRIMARY KEY,
     method_name TEXT NOT NULL,
+    short_label TEXT NOT NULL,
     thermal_regime TEXT NOT NULL,
     oxide_rupture_mechanism TEXT NOT NULL,
     joint_efficacy_score REAL NOT NULL,
@@ -56,6 +61,17 @@ CREATE TABLE IF NOT EXISTS video_audit_claims (
     confidence_weight REAL NOT NULL,
     source_id TEXT NOT NULL REFERENCES sources(source_id)
 );
+
+CREATE TABLE IF NOT EXISTS experimental_trials (
+    trial_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    method_id TEXT NOT NULL REFERENCES method_evaluations(method_id),
+    material_pair TEXT NOT NULL,
+    environment_mode TEXT NOT NULL,
+    shear_twist_index REAL NOT NULL,
+    joint_strength_note TEXT NOT NULL,
+    reference_video TEXT NOT NULL,
+    recorded_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 """
 
 SOURCES_SEED = [
@@ -65,7 +81,7 @@ SOURCES_SEED = [
         "ISBN",
         "0-471-43491-4",
         "https://dl.ojocv.gov.et/admin_/book/Welding%20Metallurgy%20Second%20Edition%20By%20Sindo%20Kou.pdf",
-        "Metallurgical solid-state bonding, interfacial bonding, and joint evaluation principles.",
+        "Quote: \"Cold welding is a solid-state welding process in which coalescence is produced by the use of mechanical force alone at room temperature.\"",
     ),
     (
         "src_kou_3e",
@@ -73,7 +89,7 @@ SOURCES_SEED = [
         "ISBN",
         "978-1-119-52481-6",
         "https://www.abebooks.com/Welding-Metallurgy-Kou-Sindo-Wiley/32238863283/bd",
-        "Updated reference coverage for welding metallurgy and weld integrity.",
+        "Updated welding metallurgy reference covering microstructure, weldability, and joint integrity.",
     ),
     (
         "src_messler",
@@ -81,7 +97,7 @@ SOURCES_SEED = [
         "ISBN",
         "978-0-471-25376-1",
         "https://rexresearch1.com/WeldingLibrary/PrinciplesWeldingProcessesPhysicsChemistryMetallurgyMessler.pdf",
-        "Covers cold welding deformation mechanics and surface oxide film disruption.",
+        "Quote: \"Cold welding (CW) is a solid-state welding process in which coalescence is produced by the localized application of pressure at room temperature without melting.\"",
     ),
     (
         "src_twi_solid_state",
@@ -89,7 +105,7 @@ SOURCES_SEED = [
         "HTTP",
         "TWI-SOLID-STATE",
         "https://www.twi-global.com/technical-knowledge/faqs/what-is-solid-state-welding",
-        "Explains solid-state joining below base-metal melting points and surface preparation requirements.",
+        "Quote: \"Solid-state welding is a group of welding processes that produces coalescence at temperatures essentially below the melting point of the base materials being joined, without the addition of filler metal.\"",
     ),
     (
         "src_gh_pages_api",
@@ -97,34 +113,26 @@ SOURCES_SEED = [
         "HTTP",
         "GH-REST-PAGES",
         "https://docs.github.com/rest/pages/pages",
-        "Official specification for configuring workflow-based GitHub Pages deployments.",
+        "Quote: \"The Pages API lets you configure and manage GitHub Pages sites for a repository.\"",
     ),
 ]
 
 METHODS_SEED = [
     (
-        "cold_pressure_spd",
-        "Cold Pressure Welding (SPD)",
-        "Near-ambient / below recrystallization",
-        "Plastic deformation fractures surface oxide films to expose virgin metal.",
-        0.78,
-        0.72,
-        "Requires clean ductile surfaces and sufficient compressive strain.",
-        "src_messler",
-    ),
-    (
-        "budget_box_unverified",
-        "69 EUR Box Device (Video Audit Subject)",
-        "Uncharacterized in video telemetry",
-        "Requires instrumented load/displacement, surface prep log, and electrical/mechanical tests.",
-        0.35,
-        0.30,
-        "Needs quantitative lap-shear/peel strength and contact-resistance verification.",
-        "src_twi_solid_state",
+        "fusion_arc_laser",
+        "Fusion Welding (Arc / Beam)",
+        "Fusion (Arc/Beam)",
+        "Above liquidus / localized melting",
+        "Localized melting coalesces base/filler metal with thermal HAZ trade-offs.",
+        0.90,
+        0.82,
+        "High joint strength across geometries, balanced against thermal distortion and HAZ changes.",
+        "src_kou_3e",
     ),
     (
         "solid_state_diffusion",
         "Solid-State Diffusion / Pressure Bonding",
+        "Diffusion Bonding",
         "Sub-melting solid-state regime",
         "Controlled pressure and time/temperature promote atomic interdiffusion.",
         0.86,
@@ -133,33 +141,72 @@ METHODS_SEED = [
         "src_kou_2e",
     ),
     (
-        "fusion_arc_laser",
-        "Fusion Welding (Arc / Beam)",
-        "Above liquidus / localized melting",
-        "Localized melting coalesces base/filler metal with thermal HAZ trade-offs.",
-        0.90,
-        0.82,
-        "High joint strength across geometries, balanced against thermal distortion and HAZ changes.",
-        "src_kou_3e",
+        "cold_pressure_spd",
+        "Cold Pressure Welding (SPD / Vacuum / Galling)",
+        "Cold Weld / Galling",
+        "Near-ambient / sub-melting",
+        "Oxide disruption plus normal/shear sliding or twisting exposes bare metal; surface tackiness differs from structural bond strength.",
+        0.78,
+        0.72,
+        "Demonstrated in vacuum gallium trials (light tackiness vs. pull strength) and ambient soft indium twisting/galling.",
+        "src_messler",
+    ),
+    (
+        "budget_box_unverified",
+        "69 EUR Box Device (Video Audit Subject)",
+        "69 EUR Box (Audit)",
+        "Uncharacterized in video telemetry",
+        "Requires instrumented load/displacement, surface prep log, and electrical/mechanical tests.",
+        0.35,
+        0.30,
+        "Needs quantitative lap-shear/peel strength and contact-resistance verification.",
+        "src_twi_solid_state",
     ),
 ]
 
 CLAIMS_SEED = [
     (
         "https://www.youtube.com/watch?v=M2Xh4jekJ6Y",
-        "Device Efficacy vs. Marketing Claim",
+        "Primary Audit Subject (M2Xh4jekJ6Y)",
         "Needs Quantitative Mechanical & Electrical Controls",
         "Measure lap-shear/peel strength, surface oxide removal, and contact resistance.",
         0.90,
         "src_messler",
     ),
     (
-        "https://www.youtube.com/watch?v=M2Xh4jekJ6Y",
-        "Method Transparency",
+        "https://www.youtube.com/watch?v=pavp6dps6q0",
+        "Vacuum & Galling Physics (pavp6dps6q0)",
+        "Distinguish Surface Tackiness/Galling from High-Strength Bond",
+        "Compare ambient oxide films, vacuum pressure/bagging, and soft-metal twist/friction galling with pull-test strength.",
+        0.89,
+        "src_twi_solid_state",
+    ),
+    (
+        "https://www.youtube.com/watch?v=gXk3QIcip_M",
+        "Comparative Reference Context (gXk3QIcip_M)",
         "Separate Joining Physics from Hardware Packaging",
         "Document workpiece alloy, surface preparation, clamping force, and failure mode.",
         0.88,
         "src_kou_2e",
+    ),
+]
+
+TRIALS_SEED = [
+    (
+        "cold_pressure_spd",
+        "Gallium / Gallium (Vacuum Chamber & Vacuum Bag)",
+        "Vacuum + mechanical press/twist",
+        0.65,
+        "Surface adhesion/tackiness observed under vacuum, but separated easily on pull test.",
+        "https://www.youtube.com/watch?v=pavp6dps6q0",
+    ),
+    (
+        "cold_pressure_spd",
+        "Indium / Indium (Ambient Air + Twist)",
+        "Ambient air + frictional twist",
+        0.85,
+        "Soft metal flat contact + twist produced strong sticking/galling even in air.",
+        "https://www.youtube.com/watch?v=pavp6dps6q0",
     ),
 ]
 
@@ -190,7 +237,8 @@ def query_payload_from_db(db_path: Path) -> dict:
                 """
             )
         ]
-    return {"sources": sources, "methods": methods, "claims": claims}
+        trials = [dict(r) for r in conn.execute("SELECT * FROM experimental_trials ORDER BY trial_id ASC")]
+    return {"sources": sources, "methods": methods, "claims": claims, "trials": trials}
 
 
 def init_db(db_path: Path = DB_PATH, json_path: Path = STATIC_JSON_PATH) -> Path:
@@ -209,9 +257,9 @@ def init_db(db_path: Path = DB_PATH, json_path: Path = STATIC_JSON_PATH) -> Path
         conn.executemany(
             """
             INSERT OR REPLACE INTO method_evaluations
-                (method_id, method_name, thermal_regime, oxide_rupture_mechanism,
+                (method_id, method_name, short_label, thermal_regime, oxide_rupture_mechanism,
                  joint_efficacy_score, process_control_score, evidence_summary, source_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             METHODS_SEED,
         )
@@ -226,6 +274,17 @@ def init_db(db_path: Path = DB_PATH, json_path: Path = STATIC_JSON_PATH) -> Path
             """,
             CLAIMS_SEED,
         )
+        existing_trials = conn.execute("SELECT COUNT(*) FROM experimental_trials").fetchone()[0]
+        if existing_trials == 0:
+            conn.executemany(
+                """
+                INSERT INTO experimental_trials
+                    (method_id, material_pair, environment_mode, shear_twist_index,
+                     joint_strength_note, reference_video)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                TRIALS_SEED,
+            )
         conn.commit()
 
     payload = query_payload_from_db(db_path)
@@ -240,6 +299,7 @@ def main() -> None:
             "sources": conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0],
             "method_evaluations": conn.execute("SELECT COUNT(*) FROM method_evaluations").fetchone()[0],
             "video_audit_claims": conn.execute("SELECT COUNT(*) FROM video_audit_claims").fetchone()[0],
+            "experimental_trials": conn.execute("SELECT COUNT(*) FROM experimental_trials").fetchone()[0],
         }
     print(json.dumps({"database": str(path), "json_export": str(STATIC_JSON_PATH), "counts": counts}, indent=2))
 

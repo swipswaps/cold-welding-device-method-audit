@@ -17,31 +17,34 @@
   </head>
   <body>
     <header class="topbar">
-      <div>
+      <div class="title-block">
         <h1>Cold-Welding Device &amp; Method Audit</h1>
         <p class="subtitle">
-          Auditing <a href="https://www.youtube.com/watch?v=M2Xh4jekJ6Y" target="_blank" rel="noopener">M2Xh4jekJ6Y</a>:
-          Three.js 3D Interface/Method View + D3.js Efficacy &amp; Control Chart
+          Auditing <a href="https://www.youtube.com/watch?v=M2Xh4jekJ6Y" target="_blank" rel="noopener">M2Xh4jekJ6Y</a>,
+          <a href="https://www.youtube.com/watch?v=pavp6dps6q0" target="_blank" rel="noopener">pavp6dps6q0</a> &amp;
+          <a href="https://www.youtube.com/watch?v=gXk3QIcip_M" target="_blank" rel="noopener">gXk3QIcip_M</a>:
+          Three.js 3D Interface View + D3.js Efficacy &amp; Control Chart
         </p>
       </div>
       <div class="controls">
-        <label for="methodSelect">Inspect Method:</label>
+        <label for="methodSelect">Method:</label>
         <select id="methodSelect"></select>
-        <label for="pressureSlider">Compressive Load / Strain:</label>
+        <label for="pressureSlider">Strain:</label>
         <input id="pressureSlider" type="range" min="0" max="100" value="55" />
         <span id="pressureReadout">55%</span>
-        <button id="resetViewBtn" type="button" class="btn">Reset 3D View</button>
+        <label for="twistSlider">Twist/Shear:</label>
+        <input id="twistSlider" type="range" min="0" max="100" value="40" />
+        <span id="twistReadout">40%</span>
+        <button id="resetViewBtn" type="button" class="btn">Reset 3D</button>
         <span id="dataSourceBadge" class="badge">loading...</span>
       </div>
     </header>
 
-    <div id="diagBanner" class="banner" hidden></div>
-
     <main class="grid">
       <section class="panel">
         <div class="panel-head">
-          <h2>Three.js: Joint Interface &amp; Method Model</h2>
-          <span class="hint">Drag to orbit · Scroll to zoom · Orange = oxide barrier</span>
+          <h2>Three.js: Joint Interface &amp; Bond/Oxide Model</h2>
+          <span class="hint">Drag to orbit · Scroll to zoom · Cyan = bridge · Orange = oxide</span>
         </div>
         <div id="threeContainer" class="viewport"></div>
         <p id="methodSummary" class="caption"></p>
@@ -52,13 +55,25 @@
           <h2>D3.js: Method Efficacy vs. Process Control</h2>
           <span class="legend">
             <i class="swatch eff"></i> Efficacy
-            <i class="swatch ctrl"></i> Process Control
+            <i class="swatch ctrl"></i> Control
           </span>
         </div>
         <div id="d3Container" class="viewport"></div>
         <div id="claimList" class="claims"></div>
       </section>
     </main>
+
+    <section class="panel microscopy-panel">
+      <div class="panel-head">
+        <h2>Imagery, Vacuum/Galling Trials &amp; Microscopy (Macro · Cross-Section · SEM)</h2>
+        <div id="microscopyTabs" class="tabs"></div>
+      </div>
+      <div class="micro-grid">
+        <div id="microscopyCanvasWrap" class="micro-canvas-wrap"></div>
+        <div id="microscopyMeta" class="micro-meta"></div>
+      </div>
+      <div id="trialList" class="claims"></div>
+    </section>
 
     <section class="panel citations-panel">
       <h2>Database-Driven Verified Citations (HTTP &amp; ISBN)</h2>

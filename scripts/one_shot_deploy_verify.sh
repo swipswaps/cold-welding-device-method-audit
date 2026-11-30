@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Idempotent one-shot SQLite + VTK/OpenFOAM/ParaView check + Docker test +
-# git remote/push + gh api Pages setup/monitor + HTTP check + xdg-open.
+# Upgraded idempotent one-shot build, SQLite + JSON + VTK + CLI audit check,
+# Docker smoke test, git commit/push, gh api Pages setup/monitor, HTTP
+# cache-busted probe, and xdg-open launcher.
 #
 # Verified references:
 # - GitHub REST API Pages: https://docs.github.com/rest/pages/pages
 #   Quote: "The Pages API lets you configure and manage GitHub Pages sites for a repository."
-# - Messler, R. W. Jr. Principles of Welding, ISBN: 978-0-471-25376-1
-#   https://rexresearch1.com/WeldingLibrary/PrinciplesWeldingProcessesPhysicsChemistryMetallurgyMessler.pdf
-#   Quote: "Cold welding (CW) is a solid-state welding process in which coalescence is
-#   produced by the localized application of pressure at room temperature without melting."
+# - TWI Solid State Welding: https://www.twi-global.com/technical-knowledge/faqs/what-is-solid-state-welding
+#   Quote: "Solid-state welding is a group of welding processes that produces coalescence at
+#   temperatures essentially below the melting point of the base materials being joined, without
+#   the addition of filler metal."
 #
 # Strict rules: no sed, no set -e, no 2>/dev/null, no subprocess.run, no exit, no rm -rf.
 
@@ -30,7 +31,7 @@ log_ev "START one_shot_deploy_verify.sh pwd=$PWD app=$APP_NAME owner=$OWNER repo
 
 log_ev "[1/6] Checking required project files, OpenFOAM/ParaView tools, and bytecode hygiene"
 MISSING_FILES=0
-for req in .github/workflows/pages.yml web/index.html web/styles.css web/app.js scripts/init_audit_db.py scripts/serve_explainer.py scripts/export_paraview_vtk.py Dockerfile; do
+for req in .github/workflows/pages.yml web/index.html web/styles.css web/app.js web/audit_data.json scripts/init_audit_db.py scripts/serve_explainer.py scripts/export_paraview_vtk.py scripts/audit_cli_tool.py Dockerfile; do
   if [ -e "$req" ]; then
     log_ev "FILE_OK path=$req"
   else
@@ -62,7 +63,7 @@ for root, _, files in os.walk("."):
 print(f"[{now()}] [TELEMETRY] bytecode_count={len(pyc_files)} files={pyc_files}")
 PY
 
-log_ev "[2/6] Initializing SQLite DB, exporting VTK for ParaView, and testing Docker backend"
+log_ev "[2/6] Initializing SQLite DB, exporting JSON/VTK, running CLI tool, and testing Docker backend"
 if [ -f "scripts/init_audit_db.py" ]; then
   python3 scripts/init_audit_db.py
   DB_RC=$?
@@ -77,6 +78,15 @@ if [ -f "scripts/export_paraview_vtk.py" ]; then
   VTK_RC=$?
   log_ev "VTK_EXPORT_DONE rc=$VTK_RC"
   if [ "$VTK_RC" -ne 0 ]; then
+    OVERALL_OK=0
+  fi
+fi
+
+if [ -f "scripts/audit_cli_tool.py" ]; then
+  python3 scripts/audit_cli_tool.py summary
+  CLI_RC=$?
+  log_ev "CLI_SUMMARY_DONE rc=$CLI_RC"
+  if [ "$CLI_RC" -ne 0 ]; then
     OVERALL_OK=0
   fi
 fi
@@ -163,7 +173,7 @@ if [ "${#SCOPE_PATHS[@]}" -gt 0 ]; then
   git add "${SCOPE_PATHS[@]}"
   log_ev "GIT_ADD_DONE rc=$?"
   git status --short -- "${SCOPE_PATHS[@]}"
-  git commit -m "chore: add paraview vtk bridge, openfoam notes, and verification" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
+  git commit -m "chore: integrate vacuum/galling physics, audit cli tool, and deploy sync" || log_ev "GIT_COMMIT_SKIPPED no_staged_changes"
   log_ev "GIT_PUSH_START remote=origin branch=HEAD target=${OWNER}/${REPO}"
   git push -u origin HEAD
   PUSH_RC=$?
@@ -232,8 +242,9 @@ LIVE_OK=0
 HTTP_ATTEMPT=0
 while [ "$HTTP_ATTEMPT" -lt 24 ]; do
   HTTP_ATTEMPT=$((HTTP_ATTEMPT + 1))
-  CODE="$(curl -s -o /dev/null -w "%{http_code}" "$PAGES_URL")"
-  log_ev "HTTP_PROBE attempt=$HTTP_ATTEMPT/24 url=$PAGES_URL status=$CODE"
+  PROBE_URL="${PAGES_URL}?v=$(date +%s)"
+  CODE="$(curl -H 'Cache-Control: no-cache' -s -o /dev/null -w "%{http_code}" "$PROBE_URL")"
+  log_ev "HTTP_PROBE attempt=$HTTP_ATTEMPT/24 url=$PROBE_URL status=$CODE"
   if [ "$CODE" -ge 200 ] && [ "$CODE" -lt 400 ]; then
     LIVE_OK=1
     break
