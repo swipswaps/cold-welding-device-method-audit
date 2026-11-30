@@ -1,91 +1,96 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cold-Welding Device &amp; Method Audit Explainer</title>
-    <link rel="stylesheet" href="./styles.css" />
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-          "d3": "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm"
-        }
-      }
-    </script>
-  </head>
-  <body>
-    <header class="topbar">
-      <div class="title-block">
-        <h1>Cold-Welding Device &amp; Method Audit</h1>
-        <p class="subtitle">
-          Auditing <a href="https://www.youtube.com/watch?v=M2Xh4jekJ6Y" target="_blank" rel="noopener">M2Xh4jekJ6Y</a>,
-          <a href="https://www.youtube.com/watch?v=pavp6dps6q0" target="_blank" rel="noopener">pavp6dps6q0</a> &amp;
-          <a href="https://www.youtube.com/watch?v=gXk3QIcip_M" target="_blank" rel="noopener">gXk3QIcip_M</a>:
-          Three.js 3D Interface View + D3.js Efficacy &amp; Control Chart
-        </p>
-      </div>
-      <div class="controls">
-        <label for="methodSelect">Method:</label>
-        <select id="methodSelect"></select>
-        <label for="envSelect">Env:</label>
-        <select id="envSelect">
-          <option value="vacuum_bag_twist">Vacuum Bag + Twist (pavp6dps6q0)</option>
-          <option value="ambient_twist_gall">Ambient Air + Twist/Gall</option>
-          <option value="normal_press_only">Normal Press Only</option>
-        </select>
-        <label for="pressureSlider">Strain:</label>
-        <input id="pressureSlider" type="range" min="0" max="100" value="55" />
-        <span id="pressureReadout">55%</span>
-        <label for="twistSlider">Twist/Shear:</label>
-        <input id="twistSlider" type="range" min="0" max="100" value="40" />
-        <span id="twistReadout">40%</span>
-        <button id="resetViewBtn" type="button" class="btn">Reset 3D</button>
-        <span id="dataSourceBadge" class="badge">loading...</span>
-      </div>
-    </header>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cold-Welding Device &amp; Method Audit</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Cold-Welding Device &amp; Method Audit</h1>
+      <p class="subtitle">
+        Auditing
+        <a href="https://www.youtube.com/watch?v=M2Xh4jekJ6Y" target="_blank" rel="noopener noreferrer">M2Xh4jekJ6Y</a>,
+        <a href="https://www.youtube.com/watch?v=pavp6dps6q0" target="_blank" rel="noopener noreferrer">pavp6dps6q0</a> &amp;
+        <a href="https://www.youtube.com/watch?v=gXk3QIcip_M" target="_blank" rel="noopener noreferrer">gXk3QIcip_M</a>:
+        Three.js 3D Interface View + D3.js Efficacy &amp; Control Chart
+      </p>
+    </div>
+    <div class="controls">
+      <label for="methodSelect">Method:</label>
+      <select id="methodSelect"></select>
 
-    <main class="grid">
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Three.js: Joint Interface &amp; Bond/Oxide Model</h2>
-          <span class="hint">Drag to orbit · Scroll to zoom · Cyan = bridge · Orange = oxide</span>
-        </div>
-        <div id="threeContainer" class="viewport"></div>
-        <p id="methodSummary" class="caption"></p>
-      </section>
+      <label for="envSelect">Env:</label>
+      <select id="envSelect">
+        <option value="vacuum_bag_twist">Vacuum Bag + Twist (pavp6dps6q0)</option>
+        <option value="ambient_air">Ambient Air + Oxide Film</option>
+        <option value="high_vacuum_press">High Vacuum + Normal Press</option>
+        <option value="twist_galling_shear">Frictional Twist / Galling</option>
+      </select>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h2>D3.js: Method Efficacy vs. Process Control</h2>
-          <span class="legend">
-            <i class="swatch eff"></i> Efficacy
-            <i class="swatch ctrl"></i> Control
-          </span>
-        </div>
-        <div id="d3Container" class="viewport"></div>
-        <div id="claimList" class="claims"></div>
-      </section>
-    </main>
+      <label for="strainRange">Strain:</label>
+      <input id="strainRange" type="range" min="5" max="95" step="5" value="55" />
+      <span id="strainVal">55%</span>
 
-    <section class="panel microscopy-panel">
+      <label for="twistRange">Twist/Shear:</label>
+      <input id="twistRange" type="range" min="0" max="100" step="5" value="40" />
+      <span id="twistVal">40%</span>
+
+      <button id="resetViewBtn" type="button">Reset 3D</button>
+      <span id="sourceBadge" class="badge">data: loading</span>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="panel">
       <div class="panel-head">
-        <h2>Vacuum/Galling Trials &amp; Schematic Views (Not Measured Microscopy)</h2>
-        <div id="microscopyTabs" class="tabs"></div>
+        <h2>Three.js: Joint Interface &amp; Bond/Oxide Model</h2>
+        <span class="hint">Drag to orbit &middot; Scroll to zoom &middot; Cyan = bridge &middot; Orange = oxide</span>
       </div>
-      <div class="micro-grid">
-        <div id="microscopyCanvasWrap" class="micro-canvas-wrap"></div>
-        <div id="microscopyMeta" class="micro-meta"></div>
-      </div>
-      <div id="trialList" class="claims"></div>
+      <div id="threeCanvasHost" class="canvas-host"></div>
+      <div id="threeHud" class="hud-readout" aria-live="polite"></div>
+      <div id="threeCaption" class="caption"></div>
     </section>
 
-    <section class="panel citations-panel">
-      <h2>Database-Driven Verified Citations (HTTP &amp; ISBN)</h2>
-      <ul id="citationList" class="citations"></ul>
+    <section class="panel">
+      <div class="panel-head">
+        <h2>D3.js: Method Efficacy vs. Process Control</h2>
+        <span class="legend">
+          <i class="swatch eff"></i> Efficacy
+          <i class="swatch ctrl"></i> Control
+        </span>
+      </div>
+      <div id="d3ChartHost" class="chart-host"></div>
+      <div id="claimsList" class="claims-list"></div>
     </section>
+  </main>
 
-    <script type="module" src="./app.js"></script>
-  </body>
+  <section class="panel wide-panel">
+    <div class="panel-head">
+      <h2>Vacuum/Galling Trials &amp; Schematic Views (Not Measured Microscopy)</h2>
+      <div class="tab-bar" role="tablist">
+        <button id="tabMacro" class="tab-btn active" type="button">Schematic: Macro Joint &amp; Twist</button>
+        <button id="tabOxide" class="tab-btn" type="button">Schematic: Bond Line vs. Oxide</button>
+        <button id="tabGalling" class="tab-btn" type="button">Schematic: Galling / Tackiness Index</button>
+      </div>
+    </div>
+    <div class="schematic-layout">
+      <div id="schematicHost" class="schematic-host"></div>
+      <div id="schematicNotes" class="schematic-notes"></div>
+    </div>
+  </section>
+
+  <script type="module" src="app.js"></script>
+</body>
 </html>
